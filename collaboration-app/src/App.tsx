@@ -1,35 +1,47 @@
-import { useState } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from '/vite.svg'
-import './App.css'
+import { useState } from 'react';
+import { LandingPage } from './components/landing-page';
+import { MainRoom } from './components/main-room';
 
-function App() {
-  const [count, setCount] = useState(0)
+type AppState = 'landing' | 'room';
+
+export default function App() {
+  const [currentState, setCurrentState] = useState<AppState>('landing');
+  const [roomData, setRoomData] = useState({ 
+    roomId: '', 
+    roomCode: '', 
+    displayName: '', 
+    password: '',
+    isCreator: false 
+  });
+
+  const handleJoinRoom = (roomId: string, roomCode: string, displayName: string, password?: string) => {
+    setRoomData({ roomId, roomCode, displayName, password: password || '', isCreator: false });
+    setCurrentState('room');
+  };
+
+  const handleCreateRoom = (roomId: string, roomCode: string, displayName: string, password?: string) => {
+    setRoomData({ roomId, roomCode, displayName, password: password || '', isCreator: true });
+    setCurrentState('room');
+  };
+
+  const handleLeaveRoom = () => {
+    setCurrentState('landing');
+    setRoomData({ roomId: '', roomCode: '', displayName: '', password: '', isCreator: false });
+  };
 
   return (
-    <>
-      <div>
-        <a href="https://vite.dev" target="_blank">
-          <img src={viteLogo} className="logo" alt="Vite logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <h1>Vite + React</h1>
-      <div className="card">
-        <button onClick={() => setCount((count) => count + 1)}>
-          count is {count}
-        </button>
-        <p>
-          Edit <code>src/App.tsx</code> and save to test HMR
-        </p>
-      </div>
-      <p className="read-the-docs">
-        Click on the Vite and React logos to learn more
-      </p>
-    </>
-  )
+    <div className="w-full h-full">
+      {currentState === 'landing' ? (
+        <LandingPage onJoinRoom={handleJoinRoom} onCreateRoom={handleCreateRoom} />
+      ) : (
+        <MainRoom
+          roomId={roomData.roomId}
+          roomCode={roomData.roomCode}
+          displayName={roomData.displayName}
+          isCreator={roomData.isCreator}
+          onLeaveRoom={handleLeaveRoom}
+        />
+      )}
+    </div>
+  );
 }
-
-export default App
