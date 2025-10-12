@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Button } from "./ui/button";
 import { Badge } from "./ui/badge";
 import { VideoGrid } from "./video-grid";
@@ -20,6 +20,17 @@ import {
   Maximize2,
   Minimize2,
 } from "lucide-react";
+import AgoraRTC from "agora-rtc-sdk-ng";
+import type {
+  IAgoraRTCClient,
+  ICameraVideoTrack,
+  IMicrophoneAudioTrack,
+  IRemoteVideoTrack,
+  IRemoteAudioTrack,
+} from "agora-rtc-sdk-ng";
+
+// Replace with your actual Agora App ID
+const APP_ID = import.meta.env.VITE_AGORA_APP_ID;
 
 interface MainRoomProps {
   roomId: string;
@@ -27,6 +38,14 @@ interface MainRoomProps {
   displayName: string;
   isCreator?: boolean;
   onLeaveRoom: () => void;
+}
+
+interface RemoteUser {
+  uid: string | number;
+  videoTrack?: IRemoteVideoTrack;
+  audioTrack?: IRemoteAudioTrack;
+  hasVideo: boolean;
+  hasAudio: boolean;
 }
 
 export function MainRoom({
@@ -41,18 +60,263 @@ export function MainRoom({
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
   const [showWhiteboard, setShowWhiteboard] = useState(false);
+  const [isJoined, setIsJoined] = useState(false);
+  const [remoteUsers, setRemoteUsers] = useState<
+    Map<string | number, RemoteUser>
+  >(new Map());
 
   // Layout state
   const [videoLayout, setVideoLayout] = useState<VideoLayoutMode>("gallery");
   const [workspaceLayout, setWorkspaceLayout] =
     useState<WorkspaceLayoutMode>("split");
 
-  // Mock participants
+  // Refs for Agora
+  const clientRef = useRef<IAgoraRTCClient | null>(null);
+  const localVideoTrackRef = useRef<ICameraVideoTrack | null>(null);
+  const localAudioTrackRef = useRef<IMicrophoneAudioTrack | null>(null);
+  const uid = useRef(getUid()).current;
+
+  // Helper function to get or generate UID
+  function getUid() {
+    let uid = sessionStorage.getItem("uid");
+    if (!uid) {
+      uid = String(Math.floor(Math.random() * 10000));
+      sessionStorage.setItem("uid", uid);
+    }
+    return uid;
+  }
+
+  // Initialize Agora client
+  useEffect(() => {
+    const initAgora = async () => {
+      try {
+        // Create Agora client
+        const client = AgoraRTC.createClient({ mode: "rtc", codec: "vp8" });
+        clientRef.current = client;
+
+        // Set up event listeners
+        client.on("user-published", handleUserPublished);
+        client.on("user-unpublished", handleUserUnpublished);
+        client.on("user-left", handleUserLeft);
+
+        // Join the channel (token can be null for testing)
+        await client.join(APP_ID, roomId, null, uid);
+
+        console.log("Successfully joined channel:", roomId);
+        setIsJoined(true);
+
+        // Auto-join with video and audio
+        await joinStream();
+      } catch (error) {
+        console.error("Error initializing Agora:", error);
+      }
+    };
+
+    initAgora();
+
+    // Cleanup on unmount
+    return () => {
+      leaveChannel();
+    };
+  }, [roomId, uid]);
+
+  // Re-play videos when layout changes
+  useEffect(() => {
+    // Re-play local video
+    if (localVideoTrackRef.current && !isCameraOff) {
+      const localPlayerContainer = document.getElementById(`user-${uid}`);
+      if (localPlayerContainer) {
+        localVideoTrackRef.current.play(localPlayerContainer);
+      }
+    }
+
+    // Re-play remote videos
+    remoteUsers.forEach((user) => {
+      if (user.videoTrack && user.hasVideo) {
+        const playerContainer = document.getElementById(`user-${user.uid}`);
+        if (playerContainer) {
+          user.videoTrack.play(playerContainer);
+        }
+      }
+    });
+  }, [videoLayout, workspaceLayout, uid, isCameraOff, remoteUsers]);
+
+  // Leave channel
+  const leaveChannel = async () => {
+    try {
+      // Close local tracks
+      localVideoTrackRef.current?.close();
+      localAudioTrackRef.current?.close();
+
+      // Leave the channel
+      await clientRef.current?.leave();
+
+      console.log("Left channel");
+    } catch (error) {
+      console.error("Error leaving channel:", error);
+    }
+  };
+
+  // Join stream (enable camera and mic)
+  const joinStream = async () => {
+    try {
+      if (!clientRef.current) return;
+
+      // Create local tracks
+      const [audioTrack, videoTrack] =
+        await AgoraRTC.createMicrophoneAndCameraTracks(
+          {}, // audio config
+          {
+            encoderConfig: {
+              width: { min: 640, ideal: 1920, max: 1920 },
+              height: { min: 480, ideal: 1080, max: 1080 },
+            },
+          }
+        );
+
+      localAudioTrackRef.current = audioTrack;
+      localVideoTrackRef.current = videoTrack;
+
+      // Play local video
+      const localPlayerContainer = document.getElementById(`user-${uid}`);
+      if (localPlayerContainer && videoTrack) {
+        videoTrack.play(localPlayerContainer);
+      }
+
+      // Publish tracks
+      await clientRef.current.publish([audioTrack, videoTrack]);
+      console.log("Published local tracks");
+    } catch (error) {
+      console.error("Error joining stream:", error);
+    }
+  };
+
+  // Handle remote user published
+  const handleUserPublished = async (
+    user: any,
+    mediaType: "audio" | "video"
+  ) => {
+    try {
+      await clientRef.current?.subscribe(user, mediaType);
+      console.log("Subscribed to user:", user.uid, mediaType);
+
+      setRemoteUsers((prev) => {
+        const newMap = new Map(prev);
+        const existingUser: RemoteUser = newMap.get(user.uid) || {
+          uid: user.uid,
+          hasVideo: false,
+          hasAudio: false,
+          videoTrack: undefined,
+          audioTrack: undefined,
+        };
+
+        if (mediaType === "video") {
+          existingUser.videoTrack = user.videoTrack;
+          existingUser.hasVideo = true;
+
+          // Play the video track
+          setTimeout(() => {
+            const playerContainer = document.getElementById(`user-${user.uid}`);
+            if (playerContainer && user.videoTrack) {
+              user.videoTrack.play(playerContainer);
+            }
+          }, 100);
+        }
+
+        if (mediaType === "audio") {
+          existingUser.audioTrack = user.audioTrack;
+          existingUser.hasAudio = true;
+          // Play the audio track
+          user.audioTrack?.play();
+        }
+
+        newMap.set(user.uid, existingUser);
+        return newMap;
+      });
+    } catch (error) {
+      console.error("Error subscribing to user:", error);
+    }
+  };
+
+  // Handle remote user unpublished
+  const handleUserUnpublished = (user: any, mediaType: "audio" | "video") => {
+    console.log("User unpublished:", user.uid, mediaType);
+
+    setRemoteUsers((prev) => {
+      const newMap = new Map(prev);
+      const existingUser = newMap.get(user.uid);
+
+      if (existingUser) {
+        if (mediaType === "video") {
+          existingUser.videoTrack = undefined;
+          existingUser.hasVideo = false;
+        }
+        if (mediaType === "audio") {
+          existingUser.audioTrack = undefined;
+          existingUser.hasAudio = false;
+        }
+        newMap.set(user.uid, existingUser);
+      }
+
+      return newMap;
+    });
+  };
+
+  // Handle user left
+  const handleUserLeft = (user: any) => {
+    console.log("User left:", user.uid);
+    setRemoteUsers((prev) => {
+      const newMap = new Map(prev);
+      newMap.delete(user.uid);
+      return newMap;
+    });
+  };
+
+  // Toggle microphone
+  const toggleMic = async () => {
+    if (localAudioTrackRef.current) {
+      await localAudioTrackRef.current.setEnabled(isMicMuted);
+      setIsMicMuted(!isMicMuted);
+    }
+  };
+
+  // Toggle camera
+  const toggleCamera = async () => {
+    if (localVideoTrackRef.current) {
+      await localVideoTrackRef.current.setEnabled(isCameraOff);
+      setIsCameraOff(!isCameraOff);
+    }
+  };
+
+  // Handle leave room
+  const handleLeaveRoom = async () => {
+    await leaveChannel();
+    onLeaveRoom();
+  };
+
+  // Build participants list for VideoGrid
   const participants = [
-    { name: displayName, isLocal: true, isMuted: isMicMuted, isCameraOff },
-    { name: "John Doe", isLocal: false, isMuted: false, isCameraOff: false },
-    { name: "Jane Smith", isLocal: false, isMuted: true, isCameraOff: false },
-    { name: "Mike Johnson", isLocal: false, isMuted: false, isCameraOff: true },
+    {
+      name: displayName,
+      isLocal: true,
+      isMuted: isMicMuted,
+      isCameraOff,
+      uid: uid,
+    },
+    {
+      name: "Test User",
+      isLocal: false,
+      isMuted: false,
+      isCameraOff: false,
+      uid: 9999, // unique ID
+    },
+    ...Array.from(remoteUsers.values()).map((user) => ({
+      name: `User ${user.uid}`,
+      isLocal: false,
+      isMuted: !user.hasAudio,
+      isCameraOff: !user.hasVideo,
+      uid: user.uid,
+    })),
   ];
 
   const handleWorkspaceLayoutChange = (layout: WorkspaceLayoutMode) => {
@@ -254,7 +518,7 @@ export function MainRoom({
           />
           <Button
             variant="destructive"
-            onClick={onLeaveRoom}
+            onClick={handleLeaveRoom}
             className="bg-red-600 hover:bg-red-700 text-white px-6 py-2 rounded-lg font-medium transition-colors"
           >
             Leave Room
@@ -283,7 +547,7 @@ export function MainRoom({
               <Button
                 variant={isMicMuted ? "destructive" : "secondary"}
                 size="lg"
-                onClick={() => setIsMicMuted(!isMicMuted)}
+                onClick={toggleMic}
                 className={`flex items-center gap-3 px-6 py-3 rounded-lg font-medium transition-colors ${
                   isMicMuted
                     ? "bg-red-600 hover:bg-red-700 text-white"
@@ -301,7 +565,7 @@ export function MainRoom({
               <Button
                 variant={isCameraOff ? "destructive" : "secondary"}
                 size="lg"
-                onClick={() => setIsCameraOff(!isCameraOff)}
+                onClick={toggleCamera}
                 className={`flex items-center gap-3 px-6 py-3 rounded-lg font-medium transition-colors ${
                   isCameraOff
                     ? "bg-red-600 hover:bg-red-700 text-white"
