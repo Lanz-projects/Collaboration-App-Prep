@@ -60,7 +60,6 @@ export function MainRoom({
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
   const [showWhiteboard, setShowWhiteboard] = useState(false);
-  const [isJoined, setIsJoined] = useState(false);
   const [remoteUsers, setRemoteUsers] = useState<
     Map<string | number, RemoteUser>
   >(new Map());
@@ -74,6 +73,7 @@ export function MainRoom({
   const clientRef = useRef<IAgoraRTCClient | null>(null);
   const localVideoTrackRef = useRef<ICameraVideoTrack | null>(null);
   const localAudioTrackRef = useRef<IMicrophoneAudioTrack | null>(null);
+  const localScreenTrackRef = useRef<any>(null);
   const uid = useRef(getUid()).current;
 
   // Helper function to get or generate UID
@@ -103,7 +103,6 @@ export function MainRoom({
         await client.join(APP_ID, roomId, null, uid);
 
         console.log("Successfully joined channel:", roomId);
-        setIsJoined(true);
 
         // Auto-join with video and audio
         await joinStream();
@@ -123,10 +122,22 @@ export function MainRoom({
   // Re-play videos when layout changes
   useEffect(() => {
     // Re-play local video
-    if (localVideoTrackRef.current && !isCameraOff) {
+    if (localVideoTrackRef.current && !isCameraOff && !isScreenSharing) {
       const localPlayerContainer = document.getElementById(`user-${uid}`);
       if (localPlayerContainer) {
         localVideoTrackRef.current.play(localPlayerContainer);
+      }
+    }
+
+    // Re-play screen share in workspace
+    if (localScreenTrackRef.current && isScreenSharing) {
+      const screenContainer =
+        workspaceLayout === "focusScreenShare"
+          ? document.getElementById("screen-share-container-focus")
+          : document.getElementById("screen-share-container");
+
+      if (screenContainer) {
+        localScreenTrackRef.current.play(screenContainer);
       }
     }
 
@@ -139,7 +150,14 @@ export function MainRoom({
         }
       }
     });
-  }, [videoLayout, workspaceLayout, uid, isCameraOff, remoteUsers]);
+  }, [
+    videoLayout,
+    workspaceLayout,
+    uid,
+    isCameraOff,
+    isScreenSharing,
+    remoteUsers,
+  ]);
 
   // Leave channel
   const leaveChannel = async () => {
@@ -147,6 +165,12 @@ export function MainRoom({
       // Close local tracks
       localVideoTrackRef.current?.close();
       localAudioTrackRef.current?.close();
+
+      // Close screen track if active
+      if (localScreenTrackRef.current) {
+        localScreenTrackRef.current.close();
+        localScreenTrackRef.current = null;
+      }
 
       // Leave the channel
       await clientRef.current?.leave();
@@ -288,6 +312,81 @@ export function MainRoom({
     }
   };
 
+  // Toggle screen sharing
+  const toggleScreenShare = async () => {
+    if (!clientRef.current) return;
+
+    try {
+      if (!isScreenSharing) {
+        // Start screen sharing
+        const screenTrack = await AgoraRTC.createScreenVideoTrack(
+          {
+            encoderConfig: "1080p_1",
+          },
+          "auto"
+        );
+
+        // Handle both single track and array of tracks
+        const videoTrack = Array.isArray(screenTrack)
+          ? screenTrack[0]
+          : screenTrack;
+        localScreenTrackRef.current = videoTrack;
+
+        // Unpublish camera if it's on
+        if (localVideoTrackRef.current && !isCameraOff) {
+          await clientRef.current.unpublish([localVideoTrackRef.current]);
+        }
+
+        // Publish screen track
+        await clientRef.current.publish([videoTrack]);
+
+        setIsScreenSharing(true);
+        setShowWhiteboard(false);
+
+        // Play screen track in workspace container after state update
+        setTimeout(() => {
+          const screenShareContainer = document.getElementById(
+            "screen-share-container"
+          );
+          if (screenShareContainer) {
+            videoTrack.play(screenShareContainer);
+            console.log("Playing screen share in workspace");
+          }
+        }, 100);
+
+        console.log("Started screen sharing");
+      } else {
+        // Stop screen sharing
+        if (localScreenTrackRef.current) {
+          localScreenTrackRef.current.stop();
+          await clientRef.current.unpublish([localScreenTrackRef.current]);
+          localScreenTrackRef.current.close();
+          localScreenTrackRef.current = null;
+        }
+
+        setIsScreenSharing(false);
+
+        const videoTrack = localVideoTrackRef.current;
+        if (videoTrack && !isCameraOff) {
+          await clientRef.current.publish([videoTrack]);
+
+          // Play camera track back
+          setTimeout(() => {
+            const localPlayerContainer = document.getElementById(`user-${uid}`);
+            if (localPlayerContainer) {
+              videoTrack.play(localPlayerContainer);
+            }
+          }, 100);
+        }
+
+        console.log("Stopped screen sharing");
+      }
+    } catch (error) {
+      console.error("Error toggling screen share:", error);
+      setIsScreenSharing(false);
+    }
+  };
+
   // Handle leave room
   const handleLeaveRoom = async () => {
     await leaveChannel();
@@ -332,15 +431,20 @@ export function MainRoom({
   const getWorkspaceContent = () => {
     if (isScreenSharing) {
       return (
-        <div className="h-full flex items-center justify-center text-gray-600 relative bg-white rounded-lg border border-gray-200">
-          <div className="text-center">
-            <Monitor className="w-16 h-16 mx-auto mb-4 text-green-500" />
-            <p className="text-lg font-medium text-gray-900">
-              Screen Sharing Active
-            </p>
-            <p className="text-sm text-gray-600 mt-1">
-              You are sharing your screen
-            </p>
+        <div className="h-full flex items-center justify-center text-gray-600 relative bg-black rounded-lg border border-gray-200">
+          {/* Screen share video container */}
+          <div
+            id="screen-share-container"
+            className="w-full h-full flex items-center justify-center"
+          >
+            {/* Fallback message if video doesn't load */}
+            <div className="text-center text-white">
+              <Monitor className="w-16 h-16 mx-auto mb-4 text-green-500" />
+              <p className="text-lg font-medium">Screen Sharing Active</p>
+              <p className="text-sm text-gray-300 mt-1">
+                Your screen is being shared
+              </p>
+            </div>
           </div>
           {workspaceLayout === "split" && (
             <Button
@@ -457,12 +561,17 @@ export function MainRoom({
             </div>
             {/* Full screen share */}
             <div className="flex-1 bg-black flex items-center justify-center">
-              <div className="text-center text-white">
-                <Monitor className="w-16 h-16 mx-auto mb-4 text-green-400" />
-                <p className="text-xl mb-2">Screen Share - Full View</p>
-                <p className="text-sm text-gray-300">
-                  Shared content would appear here
-                </p>
+              <div
+                id="screen-share-container-focus"
+                className="w-full h-full flex items-center justify-center"
+              >
+                <div className="text-center text-white">
+                  <Monitor className="w-16 h-16 mx-auto mb-4 text-green-400" />
+                  <p className="text-xl mb-2">Screen Share - Full View</p>
+                  <p className="text-sm text-gray-300">
+                    Your shared screen appears here
+                  </p>
+                </div>
               </div>
             </div>
           </div>
@@ -583,12 +692,7 @@ export function MainRoom({
               <Button
                 variant={isScreenSharing ? "default" : "secondary"}
                 size="lg"
-                onClick={() => {
-                  setIsScreenSharing(!isScreenSharing);
-                  if (!isScreenSharing) {
-                    setShowWhiteboard(false);
-                  }
-                }}
+                onClick={toggleScreenShare}
                 className={`flex items-center gap-3 px-6 py-3 rounded-lg font-medium transition-colors ${
                   isScreenSharing
                     ? "bg-indigo-600 hover:bg-indigo-700 text-white"
