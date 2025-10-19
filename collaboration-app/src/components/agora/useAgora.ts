@@ -59,45 +59,22 @@ export function useAgoraRTC(config: AgoraConfig) {
             existingUser.videoTrack = user.videoTrack;
             existingUser.hasVideo = true;
 
-            // STRICT screen share detection:
-            // ONLY treat as screen share if ALL conditions are met:
-            // 1. User had video published before (hadVideoBefore = true)
-            // 2. User is NOT currently marked as screen sharing
-            // 3. User had unpublished their video (hasVideo was false)
-            // This ensures we only detect the camera -> unpublish -> screen share pattern
-            
+            // Detect screen share: camera unpublish -> screen publish pattern
             if (hadVideoBefore && !wasScreenSharing && hadVideoButUnpublished) {
-              // This is definitely a screen share transition
               existingUser.isScreenSharing = true;
-              console.log(`✓✓✓ User ${user.uid} STARTED SCREEN SHARING (detected camera unpublish -> screen publish pattern)`);
+              console.log(`✓✓✓ User ${user.uid} STARTED SCREEN SHARING`);
               
-              // Update global screen sharing state
               setScreenSharingState({
                 isActive: true,
                 sharerUid: user.uid,
               });
-
-              // Play in workspace container
-              setTimeout(() => {
-                const screenContainer = document.getElementById("screen-share-container");
-                const screenContainerFocus = document.getElementById("screen-share-container-focus");
-                
-                if (screenContainer) {
-                  user.videoTrack?.play(screenContainer);
-                  console.log(`Playing user ${user.uid}'s screen share in workspace`);
-                }
-                if (screenContainerFocus) {
-                  user.videoTrack?.play(screenContainerFocus);
-                }
-              }, 100);
             } else {
-              // Default: treat as camera video
-              console.log(`✓ User ${user.uid} published CAMERA VIDEO - playing in video grid tile`);
               existingUser.isScreenSharing = false;
-              playVideoTrack(user.videoTrack, `user-${user.uid}`);
+              console.log(`✓ User ${user.uid} published CAMERA VIDEO`);
             }
 
-            // Mark that this user now has video published
+            // Always play in the user's video tile
+            playVideoTrack(user.videoTrack, `user-${user.uid}`);
             previousVideoStateRef.current.set(user.uid, true);
           }
 
@@ -133,20 +110,16 @@ export function useAgoraRTC(config: AgoraConfig) {
             existingUser.hasVideo = false;
             
             if (wasScreenSharing) {
-              // They were screen sharing and stopped
               existingUser.isScreenSharing = false;
-              previousVideoStateRef.current.delete(user.uid); // Reset for next publish
+              previousVideoStateRef.current.delete(user.uid);
               console.log(`User ${user.uid} stopped screen sharing`);
               
-              // Clear global screen sharing state
               setScreenSharingState({
                 isActive: false,
                 sharerUid: null,
               });
             } else {
-              // They unpublished camera (might start screen share next)
-              // Keep previousVideoStateRef as true so we can detect screen share
-              console.log(`User ${user.uid} unpublished camera (keeping state for screen share detection)`);
+              console.log(`User ${user.uid} unpublished camera`);
             }
           }
           if (mediaType === "audio") {
@@ -168,7 +141,6 @@ export function useAgoraRTC(config: AgoraConfig) {
       const newMap = new Map(prev);
       const existingUser = newMap.get(user.uid);
       
-      // If leaving user was screen sharing, clear the state
       if (existingUser?.isScreenSharing) {
         setScreenSharingState({
           isActive: false,
@@ -187,10 +159,9 @@ export function useAgoraRTC(config: AgoraConfig) {
     try {
       if (!clientRef.current) return;
 
-      // Create local tracks
       const [audioTrack, videoTrack] =
         await AgoraRTC.createMicrophoneAndCameraTracks(
-          {}, // audio config
+          {},
           {
             encoderConfig: {
               width: { min: 640, ideal: 1920, max: 1920 },
@@ -202,10 +173,8 @@ export function useAgoraRTC(config: AgoraConfig) {
       localAudioTrackRef.current = audioTrack;
       localVideoTrackRef.current = videoTrack;
 
-      // Play local video
       playVideoTrack(videoTrack, `user-${uid}`, 0);
 
-      // Publish tracks
       await clientRef.current.publish([audioTrack, videoTrack]);
       console.log("Published local tracks");
     } catch (error) {
@@ -217,22 +186,18 @@ export function useAgoraRTC(config: AgoraConfig) {
   useEffect(() => {
     const initAgora = async () => {
       try {
-        // Create Agora client
         const client = AgoraRTC.createClient({ mode: "rtc", codec: "vp8" });
         clientRef.current = client;
 
-        // Set up event listeners
         client.on("user-published", handleUserPublished);
         client.on("user-unpublished", handleUserUnpublished);
         client.on("user-left", handleUserLeft);
 
-        // Join the channel (token can be null for testing)
         await client.join(appId, roomId, null, uid);
         setIsConnected(true);
 
         console.log("Successfully joined channel:", roomId);
 
-        // Auto-join with video and audio
         await joinStream();
       } catch (error) {
         console.error("Error initializing Agora:", error);
@@ -242,7 +207,6 @@ export function useAgoraRTC(config: AgoraConfig) {
 
     initAgora();
 
-    // Cleanup on unmount
     return () => {
       leaveChannel();
     };
@@ -255,7 +219,6 @@ export function useAgoraRTC(config: AgoraConfig) {
 
   const leaveChannel = useCallback(async () => {
     try {
-      // If we were screen sharing, clear the state
       if (isScreenSharing) {
         setScreenSharingState({
           isActive: false,
@@ -263,7 +226,6 @@ export function useAgoraRTC(config: AgoraConfig) {
         });
       }
 
-      // Close local tracks
       closeTrack(localVideoTrackRef.current);
       closeTrack(localAudioTrackRef.current);
       closeTrack(localScreenTrackRef.current);
@@ -272,7 +234,6 @@ export function useAgoraRTC(config: AgoraConfig) {
       localAudioTrackRef.current = null;
       localScreenTrackRef.current = null;
 
-      // Leave the channel
       await clientRef.current?.leave();
       setIsConnected(false);
 
@@ -300,7 +261,6 @@ export function useAgoraRTC(config: AgoraConfig) {
     if (!clientRef.current || isScreenSharing) return;
 
     try {
-      // Start screen sharing
       const screenTrack = await AgoraRTC.createScreenVideoTrack(
         {
           encoderConfig: "1080p_1",
@@ -308,7 +268,6 @@ export function useAgoraRTC(config: AgoraConfig) {
         "auto"
       );
 
-      // Handle both single track and array of tracks
       const videoTrack = Array.isArray(screenTrack) ? screenTrack[0] : screenTrack;
       localScreenTrackRef.current = videoTrack;
 
@@ -320,15 +279,17 @@ export function useAgoraRTC(config: AgoraConfig) {
       // Publish screen track
       await clientRef.current.publish([videoTrack]);
 
+      // Play screen share in local user's video tile
+      playVideoTrack(videoTrack, `user-${uid}`);
+
       setIsScreenSharing(true);
       
-      // Update global screen sharing state
       setScreenSharingState({
         isActive: true,
         sharerUid: uid,
       });
 
-      console.log("Started screen sharing");
+      console.log("Started screen sharing - displaying in video tile");
     } catch (error) {
       console.error("Error starting screen share:", error);
       setIsScreenSharing(false);
@@ -339,7 +300,6 @@ export function useAgoraRTC(config: AgoraConfig) {
     if (!clientRef.current || !isScreenSharing) return;
 
     try {
-      // Stop screen sharing
       if (localScreenTrackRef.current) {
         localScreenTrackRef.current.stop();
         await clientRef.current.unpublish([localScreenTrackRef.current]);
@@ -349,7 +309,6 @@ export function useAgoraRTC(config: AgoraConfig) {
 
       setIsScreenSharing(false);
       
-      // Clear global screen sharing state
       setScreenSharingState({
         isActive: false,
         sharerUid: null,
@@ -358,18 +317,15 @@ export function useAgoraRTC(config: AgoraConfig) {
       const videoTrack = localVideoTrackRef.current;
       if (videoTrack && !isCameraOff) {
         await clientRef.current.publish([videoTrack]);
-
-        // Play camera track back
         playVideoTrack(videoTrack, `user-${uid}`);
       }
 
-      console.log("Stopped screen sharing");
+      console.log("Stopped screen sharing - back to camera");
     } catch (error) {
       console.error("Error stopping screen share:", error);
     }
   }, [isScreenSharing, isCameraOff, uid]);
 
-  // Return state and actions
   return {
     // State
     isMicMuted,

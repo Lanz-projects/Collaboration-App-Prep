@@ -17,18 +17,16 @@ import {
   FileText,
   Users,
   PenTool,
-  Maximize2,
   Minimize2,
 } from "lucide-react";
 import { useAgoraRTC } from "./agora/useAgora";
 import { getUid } from "./agora/agoraHelpers";
 
-// Replace with your actual Agora App ID
 const APP_ID = import.meta.env.VITE_AGORA_APP_ID;
 
 interface MainRoomProps {
-  roomId: string; // Full channel ID (e.g., "Hello#1697")
-  roomCode: string; // Just the code for display (e.g., "1697")
+  roomId: string;
+  roomCode: string;
   displayName: string;
   isCreator?: boolean;
   onLeaveRoom: () => void;
@@ -41,17 +39,14 @@ export function MainRoom({
   isCreator = false,
   onLeaveRoom,
 }: MainRoomProps) {
-  // UI State only
   const [showNotes, setShowNotes] = useState(false);
   const [showWhiteboard, setShowWhiteboard] = useState(false);
   const [videoLayout, setVideoLayout] = useState<VideoLayoutMode>("gallery");
-  const [workspaceLayout, setWorkspaceLayout] =
-    useState<WorkspaceLayoutMode>("split");
+  const [workspaceLayout, setWorkspaceLayout] = useState<WorkspaceLayoutMode>("split");
+  const [expandedUserId, setExpandedUserId] = useState<string | number | null>(null);
 
-  // Get UID
   const uid = getUid();
 
-  // Agora RTC Hook - uses the full roomId (e.g., "Hello#1697") as the channel name
   const {
     isMicMuted,
     isCameraOff,
@@ -64,43 +59,80 @@ export function MainRoom({
     toggleCamera,
     startScreenShare,
     stopScreenShare,
+    screenSharingState,
   } = useAgoraRTC({
     appId: APP_ID,
-    roomId, // This is the full channel ID (e.g., "Hello#1697")
+    roomId,
     uid,
   });
 
   // Re-play videos when layout changes
   useEffect(() => {
-    // Re-play local video
-    if (localVideoTrack && !isCameraOff && !isScreenSharing) {
-      const localPlayerContainer = document.getElementById(`user-${uid}`);
-      if (localPlayerContainer) {
-        localVideoTrack.play(localPlayerContainer);
-      }
-    }
-
-    // Re-play screen share in workspace
-    if (localScreenTrack && isScreenSharing) {
-      const screenContainer =
-        workspaceLayout === "focusScreenShare"
-          ? document.getElementById("screen-share-container-focus")
-          : document.getElementById("screen-share-container");
-
-      if (screenContainer) {
-        localScreenTrack.play(screenContainer);
-      }
-    }
-
-    // Re-play remote videos
-    remoteUsers.forEach((user) => {
-      if (user.videoTrack && user.hasVideo) {
-        const playerContainer = document.getElementById(`user-${user.uid}`);
-        if (playerContainer) {
-          user.videoTrack.play(playerContainer);
+    // Small delay to ensure DOM is ready
+    const timer = setTimeout(() => {
+      // Re-play local video/screen in tile
+      const localTrack = isScreenSharing ? localScreenTrack : localVideoTrack;
+      if (localTrack && (!isCameraOff || isScreenSharing)) {
+        const localPlayerContainer = document.getElementById(`user-${uid}`);
+        if (localPlayerContainer) {
+          localTrack.play(localPlayerContainer);
         }
       }
-    });
+
+      // If local user is expanded in workspace, play there too
+      if (expandedUserId === uid && localTrack) {
+        const workspaceContainer = document.getElementById("workspace-video-container");
+        if (workspaceContainer) {
+          // Clear container first
+          workspaceContainer.innerHTML = '';
+          localTrack.play(workspaceContainer, { fit: "contain" });
+          
+          // Force the video element to maintain aspect ratio
+          setTimeout(() => {
+            const videoElement = workspaceContainer.querySelector('video');
+            if (videoElement) {
+              videoElement.style.objectFit = 'contain';
+              videoElement.style.width = '100%';
+              videoElement.style.height = '100%';
+            }
+          }, 50);
+          console.log("Playing local track in workspace");
+        }
+      }
+
+      // Re-play remote videos in tiles
+      remoteUsers.forEach((user) => {
+        if (user.videoTrack && user.hasVideo) {
+          const playerContainer = document.getElementById(`user-${user.uid}`);
+          if (playerContainer) {
+            user.videoTrack.play(playerContainer);
+          }
+
+          // If this remote user is expanded in workspace
+          if (expandedUserId === user.uid) {
+            const workspaceContainer = document.getElementById("workspace-video-container");
+            if (workspaceContainer) {
+              // Clear container first
+              workspaceContainer.innerHTML = '';
+              user.videoTrack.play(workspaceContainer, { fit: "contain" });
+              
+              // Force the video element to maintain aspect ratio
+              setTimeout(() => {
+                const videoElement = workspaceContainer.querySelector('video');
+                if (videoElement) {
+                  videoElement.style.objectFit = 'contain';
+                  videoElement.style.width = '100%';
+                  videoElement.style.height = '100%';
+                }
+              }, 50);
+              console.log(`Playing user ${user.uid}'s track in workspace`);
+            }
+          }
+        }
+      });
+    }, 100);
+
+    return () => clearTimeout(timer);
   }, [
     videoLayout,
     workspaceLayout,
@@ -110,33 +142,36 @@ export function MainRoom({
     remoteUsers,
     localVideoTrack,
     localScreenTrack,
+    expandedUserId,
   ]);
 
-  // Handle leave room
   const handleLeaveRoom = async () => {
     await leaveChannel();
     onLeaveRoom();
   };
 
-  // Toggle screen sharing
   const handleToggleScreenShare = async () => {
     if (isScreenSharing) {
       await stopScreenShare();
+      // If workspace was showing our screen share, clear it
+      if (expandedUserId === uid) {
+        setExpandedUserId(null);
+        setWorkspaceLayout("split");
+      }
     } else {
       await startScreenShare();
       setShowWhiteboard(false);
-
-      // Play screen track in workspace container after state update
-      setTimeout(() => {
-        const screenShareContainer = document.getElementById(
-          "screen-share-container"
-        );
-        if (screenShareContainer && localScreenTrack) {
-          localScreenTrack.play(screenShareContainer);
-          console.log("Playing screen share in workspace");
-        }
-      }, 100);
+      // Auto-expand our own screen share to workspace
+      setExpandedUserId(uid);
+      setWorkspaceLayout("focusWorkspace");
     }
+  };
+
+  // Handle clicking on a video tile to expand it
+  const handleVideoTileClick = (userId: string | number) => {
+    setExpandedUserId(userId);
+    setWorkspaceLayout("focusWorkspace");
+    setShowWhiteboard(false);
   };
 
   // Build participants list for VideoGrid
@@ -147,6 +182,7 @@ export function MainRoom({
       isMuted: isMicMuted,
       isCameraOff,
       uid: uid,
+      isScreenSharing,
     },
     ...Array.from(remoteUsers.values()).map((user) => ({
       name: `User ${user.uid}`,
@@ -154,51 +190,64 @@ export function MainRoom({
       isMuted: !user.hasAudio,
       isCameraOff: !user.hasVideo,
       uid: user.uid,
+      isScreenSharing: user.isScreenSharing || false,
     })),
   ];
 
   const handleWorkspaceLayoutChange = (layout: WorkspaceLayoutMode) => {
     setWorkspaceLayout(layout);
 
-    // Auto-adjust other states based on layout
+    if (layout !== "focusWorkspace") {
+      setExpandedUserId(null);
+    }
+
     if (layout === "focusScreenShare" && !isScreenSharing) {
       handleToggleScreenShare();
       setShowWhiteboard(false);
     }
   };
 
-  // Extract room name from full roomId (e.g., "Hello#1697" -> "Hello")
   const roomName = roomId.split("#")[0];
 
   const getWorkspaceContent = () => {
-    if (isScreenSharing) {
+    // If a user is expanded, show their video feed
+    if (expandedUserId !== null) {
+      const isLocalUser = expandedUserId === uid;
+      const remoteUser = remoteUsers.get(expandedUserId);
+      const userIsScreenSharing = isLocalUser ? isScreenSharing : remoteUser?.isScreenSharing;
+      const displayName = isLocalUser ? "You" : `User ${expandedUserId}`;
+
       return (
-        <div className="h-full flex items-center justify-center text-gray-600 relative bg-black rounded-lg border border-gray-200">
-          {/* Screen share video container */}
+        <div className="h-full relative bg-black rounded-lg border border-gray-200 overflow-hidden flex items-center justify-center">
+          {/* Video container - Agora renders here with proper aspect ratio */}
           <div
-            id="screen-share-container"
-            className="w-full h-full flex items-center justify-center"
-          >
-            {/* Fallback message if video doesn't load */}
-            <div className="text-center text-white">
-              <Monitor className="w-16 h-16 mx-auto mb-4 text-green-500" />
-              <p className="text-lg font-medium">Screen Sharing Active</p>
-              <p className="text-sm text-gray-300 mt-1">
-                Your screen is being shared
-              </p>
-            </div>
+            id="workspace-video-container"
+            className="w-full h-full bg-black"
+            style={{ 
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center'
+            }}
+          />
+          
+          {/* Info badge overlay */}
+          <div className="absolute bottom-4 left-4 bg-black/70 text-white px-3 py-2 rounded text-sm font-medium z-10">
+            {displayName}'s {userIsScreenSharing ? "Screen Share" : "Camera"}
           </div>
-          {workspaceLayout === "split" && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="absolute top-4 right-4 border-gray-300 hover:bg-gray-50"
-              onClick={() => setWorkspaceLayout("focusScreenShare")}
-            >
-              <Maximize2 className="w-4 h-4 mr-2" />
-              Focus
-            </Button>
-          )}
+
+          {/* Collapse button */}
+          <Button
+            variant="outline"
+            size="sm"
+            className="absolute top-4 right-4 border-gray-300 bg-black/50 text-white hover:bg-black/70 z-10"
+            onClick={() => {
+              setExpandedUserId(null);
+              setWorkspaceLayout("split");
+            }}
+          >
+            <Minimize2 className="w-4 h-4 mr-2" />
+            Collapse
+          </Button>
         </div>
       );
     }
@@ -215,17 +264,6 @@ export function MainRoom({
               Collaborative drawing space
             </p>
           </div>
-          {workspaceLayout === "split" && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="absolute top-4 right-4 border-gray-300 hover:bg-gray-50"
-              onClick={() => setWorkspaceLayout("focusWorkspace")}
-            >
-              <Maximize2 className="w-4 h-4 mr-2" />
-              Focus
-            </Button>
-          )}
         </div>
       );
     }
@@ -239,7 +277,7 @@ export function MainRoom({
           </div>
           <p className="text-lg font-medium text-gray-900">Workspace Area</p>
           <p className="text-sm text-gray-600 mt-1">
-            Share your screen or use the whiteboard
+            Click on a video tile to expand, or use the whiteboard
           </p>
         </div>
       </div>
@@ -255,6 +293,7 @@ export function MainRoom({
               participants={participants}
               videoLayout={videoLayout}
               workspaceLayout={workspaceLayout}
+              onTileClick={handleVideoTileClick}
               className="h-full bg-white rounded-lg shadow-sm border border-gray-200"
             />
           </div>
@@ -263,20 +302,21 @@ export function MainRoom({
       case "focusWorkspace":
         return (
           <div className="flex-1 flex flex-col">
-            {/* Exit Focus button - no video thumbnails */}
             <div className="p-2 border-b border-border bg-muted/30">
               <div className="flex items-center justify-end">
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => setWorkspaceLayout("split")}
+                  onClick={() => {
+                    setWorkspaceLayout("split");
+                    setExpandedUserId(null);
+                  }}
                 >
                   <Minimize2 className="w-4 h-4 mr-2" />
                   Exit Focus
                 </Button>
               </div>
             </div>
-            {/* Maximized workspace */}
             <div className="flex-1 p-4">
               <div className="h-full border border-border rounded-lg bg-card">
                 {getWorkspaceContent()}
@@ -288,7 +328,6 @@ export function MainRoom({
       case "focusScreenShare":
         return (
           <div className="flex-1 flex flex-col">
-            {/* Exit Focus button - no video thumbnails */}
             <div className="p-2 border-b border-border bg-muted/30">
               <div className="flex items-center justify-end">
                 <Button
@@ -301,19 +340,13 @@ export function MainRoom({
                 </Button>
               </div>
             </div>
-            {/* Full screen share */}
             <div className="flex-1 bg-black flex items-center justify-center">
-              <div
-                id="screen-share-container-focus"
-                className="w-full h-full flex items-center justify-center"
-              >
-                <div className="text-center text-white">
-                  <Monitor className="w-16 h-16 mx-auto mb-4 text-green-400" />
-                  <p className="text-xl mb-2">Screen Share - Full View</p>
-                  <p className="text-sm text-gray-300">
-                    Your shared screen appears here
-                  </p>
-                </div>
+              <div className="text-center text-white">
+                <Monitor className="w-16 h-16 mx-auto mb-4 text-green-400" />
+                <p className="text-xl mb-2">Screen Share Mode</p>
+                <p className="text-sm text-gray-300">
+                  Click on a screen sharing tile to view it here
+                </p>
               </div>
             </div>
           </div>
@@ -322,16 +355,15 @@ export function MainRoom({
       default: // 'split'
         return (
           <div className="flex-1 flex flex-col">
-            {/* Video Grid */}
             <div className="p-6 border-b border-gray-200 bg-white">
               <VideoGrid
                 participants={participants}
                 videoLayout={videoLayout}
                 workspaceLayout={workspaceLayout}
+                onTileClick={handleVideoTileClick}
                 className="bg-gray-50 rounded-lg p-4"
               />
             </div>
-            {/* Workspace Area */}
             <div className="flex-1 p-6">{getWorkspaceContent()}</div>
           </div>
         );
@@ -390,7 +422,7 @@ export function MainRoom({
         />
       </div>
 
-      {/* Control Bar - Hide in full focus modes */}
+      {/* Control Bar */}
       {workspaceLayout !== "focusWorkspace" &&
         workspaceLayout !== "focusScreenShare" && (
           <div className="p-6 border-t border-gray-200 bg-white shadow-lg">
@@ -452,6 +484,7 @@ export function MainRoom({
                   setShowWhiteboard(!showWhiteboard);
                   if (!showWhiteboard) {
                     stopScreenShare();
+                    setExpandedUserId(null);
                   }
                 }}
                 className={`flex items-center gap-3 px-6 py-3 rounded-lg font-medium transition-colors ${

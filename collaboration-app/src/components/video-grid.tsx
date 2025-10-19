@@ -8,7 +8,8 @@ interface Participant {
   isLocal: boolean;
   isMuted: boolean;
   isCameraOff: boolean;
-  uid: string | number; // Added for Agora
+  uid: string | number;
+  isScreenSharing?: boolean;
 }
 
 interface VideoGridProps {
@@ -17,6 +18,7 @@ interface VideoGridProps {
   workspaceLayout: WorkspaceLayoutMode;
   currentSpeaker?: string;
   onToggleFullscreen?: () => void;
+  onTileClick?: (uid: string | number) => void;
   className?: string;
 }
 
@@ -26,6 +28,7 @@ export function VideoGrid({
   workspaceLayout,
   currentSpeaker = "John Doe",
   onToggleFullscreen,
+  onTileClick,
   className = "",
 }: VideoGridProps) {
   // Filter participants based on video layout
@@ -81,6 +84,8 @@ export function VideoGrid({
           isMuted={participant.isMuted}
           isCameraOff={participant.isCameraOff}
           uid={participant.uid}
+          isScreenSharing={participant.isScreenSharing}
+          onClick={() => onTileClick?.(participant.uid)}
         />
       ))}
     </div>
@@ -99,6 +104,8 @@ export function VideoGrid({
             isMuted={speakerParticipant.isMuted}
             isCameraOff={speakerParticipant.isCameraOff}
             uid={speakerParticipant.uid}
+            isScreenSharing={speakerParticipant.isScreenSharing}
+            onClick={() => onTileClick?.(speakerParticipant.uid)}
           />
         </div>
 
@@ -113,6 +120,8 @@ export function VideoGrid({
                   isMuted={participant.isMuted}
                   isCameraOff={participant.isCameraOff}
                   uid={participant.uid}
+                  isScreenSharing={participant.isScreenSharing}
+                  onClick={() => onTileClick?.(participant.uid)}
                 />
               </div>
             ))}
@@ -137,6 +146,8 @@ export function VideoGrid({
             isMuted={participant.isMuted}
             isCameraOff={participant.isCameraOff}
             uid={participant.uid}
+            isScreenSharing={participant.isScreenSharing}
+            onClick={() => onTileClick?.(participant.uid)}
           />
         </div>
       ))}
