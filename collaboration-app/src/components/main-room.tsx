@@ -60,10 +60,12 @@ export function MainRoom({
     startScreenShare,
     stopScreenShare,
     screenSharingState,
+    getUserDisplayName,
   } = useAgoraRTC({
     appId: APP_ID,
     roomId,
     uid,
+    displayName,
   });
 
   // Re-play videos when layout changes
@@ -185,7 +187,7 @@ export function MainRoom({
       isScreenSharing,
     },
     ...Array.from(remoteUsers.values()).map((user) => ({
-      name: `User ${user.uid}`,
+      name: getUserDisplayName(user.uid),
       isLocal: false,
       isMuted: !user.hasAudio,
       isCameraOff: !user.hasVideo,
@@ -215,7 +217,7 @@ export function MainRoom({
       const isLocalUser = expandedUserId === uid;
       const remoteUser = remoteUsers.get(expandedUserId);
       const userIsScreenSharing = isLocalUser ? isScreenSharing : remoteUser?.isScreenSharing;
-      const displayName = isLocalUser ? "You" : `User ${expandedUserId}`;
+      const displayNameForUser = isLocalUser ? displayName : getUserDisplayName(expandedUserId);
 
       return (
         <div className="h-full relative bg-black rounded-lg border border-gray-200 overflow-hidden flex items-center justify-center">
@@ -232,7 +234,7 @@ export function MainRoom({
           
           {/* Info badge overlay */}
           <div className="absolute bottom-4 left-4 bg-black/70 text-white px-3 py-2 rounded text-sm font-medium z-10">
-            {displayName}'s {userIsScreenSharing ? "Screen Share" : "Camera"}
+            {displayNameForUser}'s {userIsScreenSharing ? "Screen Share" : "Camera"}
           </div>
 
           {/* Collapse button */}

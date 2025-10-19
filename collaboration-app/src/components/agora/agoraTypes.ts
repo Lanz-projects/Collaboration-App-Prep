@@ -5,6 +5,7 @@ import type {
   IRemoteVideoTrack,
   IRemoteAudioTrack,
 } from "agora-rtc-sdk-ng";
+import type { UserMetadata } from "./agoraRTMHelper";
 
 export interface RemoteUser {
   uid: string | number;
@@ -12,13 +13,17 @@ export interface RemoteUser {
   audioTrack?: IRemoteAudioTrack;
   hasVideo: boolean;
   hasAudio: boolean;
-  isScreenSharing?: boolean; // Track if this user is screen sharing
+  isScreenSharing?: boolean;
 }
 
 export interface AgoraConfig {
   appId: string;
   roomId: string;
   uid: string;
+}
+
+export interface AgoraConfigWithName extends AgoraConfig {
+  displayName: string;
 }
 
 export interface LocalTracks {
@@ -41,6 +46,7 @@ export interface AgoraState {
   isConnected: boolean;
   localTracks: LocalTracks;
   screenSharingState: ScreenSharingState;
+  userMetadata: Map<string | number, UserMetadata>;
 }
 
 export interface AgoraActions {
@@ -50,6 +56,7 @@ export interface AgoraActions {
   toggleCamera: () => Promise<void>;
   startScreenShare: () => Promise<void>;
   stopScreenShare: () => Promise<void>;
+  getUserDisplayName: (userId: string | number) => string;
 }
 
-export type { IAgoraRTCClient };
+export type { IAgoraRTCClient, UserMetadata };
