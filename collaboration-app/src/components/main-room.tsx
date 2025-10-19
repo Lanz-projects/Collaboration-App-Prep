@@ -27,8 +27,8 @@ import { getUid } from "./agora/agoraHelpers";
 const APP_ID = import.meta.env.VITE_AGORA_APP_ID;
 
 interface MainRoomProps {
-  roomId: string;
-  roomCode: string;
+  roomId: string; // Full channel ID (e.g., "Hello#1697")
+  roomCode: string; // Just the code for display (e.g., "1697")
   displayName: string;
   isCreator?: boolean;
   onLeaveRoom: () => void;
@@ -51,7 +51,7 @@ export function MainRoom({
   // Get UID
   const uid = getUid();
 
-  // Agora RTC Hook
+  // Agora RTC Hook - uses the full roomId (e.g., "Hello#1697") as the channel name
   const {
     isMicMuted,
     isCameraOff,
@@ -66,14 +66,14 @@ export function MainRoom({
     stopScreenShare,
   } = useAgoraRTC({
     appId: APP_ID,
-    roomId,
+    roomId, // This is the full channel ID (e.g., "Hello#1697")
     uid,
   });
 
   // Re-play videos when layout changes
   useEffect(() => {
     // Re-play local video
-    if (localVideoTrack && !isCameraOff) {
+    if (localVideoTrack && !isCameraOff && !isScreenSharing) {
       const localPlayerContainer = document.getElementById(`user-${uid}`);
       if (localPlayerContainer) {
         localVideoTrack.play(localPlayerContainer);
@@ -148,13 +148,6 @@ export function MainRoom({
       isCameraOff,
       uid: uid,
     },
-    {
-      name: "Test User",
-      isLocal: false,
-      isMuted: false,
-      isCameraOff: false,
-      uid: 9999, // unique ID
-    },
     ...Array.from(remoteUsers.values()).map((user) => ({
       name: `User ${user.uid}`,
       isLocal: false,
@@ -173,6 +166,9 @@ export function MainRoom({
       setShowWhiteboard(false);
     }
   };
+
+  // Extract room name from full roomId (e.g., "Hello#1697" -> "Hello")
+  const roomName = roomId.split("#")[0];
 
   const getWorkspaceContent = () => {
     if (isScreenSharing) {
@@ -349,7 +345,7 @@ export function MainRoom({
         <div className="flex items-center gap-6">
           <div>
             <h1 className="text-2xl font-semibold text-gray-900">
-              Room: {roomId}
+              Room: {roomName}
             </h1>
             <p className="text-sm text-gray-600 mt-1">
               Code: {roomCode} {isCreator && "• Created by you"}

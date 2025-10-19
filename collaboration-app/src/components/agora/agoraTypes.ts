@@ -12,6 +12,7 @@ export interface RemoteUser {
   audioTrack?: IRemoteAudioTrack;
   hasVideo: boolean;
   hasAudio: boolean;
+  isScreenSharing?: boolean; // Track if this user is screen sharing
 }
 
 export interface AgoraConfig {
@@ -26,6 +27,12 @@ export interface LocalTracks {
   screenTrack: any | null;
 }
 
+export interface ScreenSharingState {
+  isActive: boolean;
+  sharerUid: string | number | null;
+  sharerName?: string;
+}
+
 export interface AgoraState {
   isMicMuted: boolean;
   isCameraOff: boolean;
@@ -33,6 +40,7 @@ export interface AgoraState {
   remoteUsers: Map<string | number, RemoteUser>;
   isConnected: boolean;
   localTracks: LocalTracks;
+  screenSharingState: ScreenSharingState;
 }
 
 export interface AgoraActions {

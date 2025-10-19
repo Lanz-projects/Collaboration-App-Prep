@@ -33,14 +33,30 @@ export function LandingPage({ onJoinRoom, onCreateRoom }: LandingPageProps) {
   const [createPassword, setCreatePassword] = useState("");
   const [createDisplayName, setCreateDisplayName] = useState("");
 
-  // Generate random 4-digit code for create room
+  // Initialize: Generate random 4-digit code and load saved display name
   useEffect(() => {
+    // Generate initial room code
     setGeneratedRoomCode(Math.floor(1000 + Math.random() * 9000).toString());
+    
+    // Load saved display name from sessionStorage if it exists
+    const savedDisplayName = sessionStorage.getItem('display_name');
+    if (savedDisplayName) {
+      setJoinDisplayName(savedDisplayName);
+      setCreateDisplayName(savedDisplayName);
+    }
   }, []);
 
   const handleJoinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    
+    // Validate that all required fields are filled
     if (joinRoomId.trim() && joinRoomCode.trim() && joinDisplayName.trim()) {
+      // Validate that room code is exactly 4 digits
+      if (joinRoomCode.length !== 4) {
+        alert("Room code must be exactly 4 digits");
+        return;
+      }
+      
       onJoinRoom(
         joinRoomId.trim(),
         joinRoomCode.trim(),
@@ -52,6 +68,8 @@ export function LandingPage({ onJoinRoom, onCreateRoom }: LandingPageProps) {
 
   const handleCreateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    
+    // Validate that all required fields are filled
     if (createRoomId.trim() && createDisplayName.trim()) {
       onCreateRoom(
         createRoomId.trim(),
