@@ -115,7 +115,7 @@ export function SharedNotesPanel({ isVisible, onClose, currentUser, participants
           <button 
             onClick={onClose}
             className="text-muted-foreground hover:text-foreground" 
-            title=""
+            title="temp"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
