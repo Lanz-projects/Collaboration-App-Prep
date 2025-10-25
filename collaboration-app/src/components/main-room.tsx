@@ -44,6 +44,7 @@ export function MainRoom({
   const [videoLayout, setVideoLayout] = useState<VideoLayoutMode>("gallery");
   const [workspaceLayout, setWorkspaceLayout] = useState<WorkspaceLayoutMode>("split");
   const [expandedUserId, setExpandedUserId] = useState<string | number | null>(null);
+  const [notesPanelWidth, setNotesPanelWidth] = useState(400); // Track notes panel width
 
   const uid = getUid();
 
@@ -59,8 +60,12 @@ export function MainRoom({
     toggleCamera,
     startScreenShare,
     stopScreenShare,
-    screenSharingState,
     getUserDisplayName,
+    noteContent,
+    noteLock,
+    acquireNoteLock,
+    releaseNoteLock,
+    sendNoteUpdate,
   } = useAgoraRTC({
     appId: APP_ID,
     roomId,
@@ -412,16 +417,67 @@ export function MainRoom({
       </header>
 
       {/* Main Content */}
-      <div className="flex-1 flex">
-        {renderMainContent()}
+      <div className="flex-1 flex relative overflow-hidden">
+        {/* Main content - always full width */}
+        <div className="flex-1">
+          {renderMainContent()}
+        </div>
 
-        {/* Right Side - Shared Notes Panel */}
-        <SharedNotesPanel
-          isVisible={showNotes}
-          onClose={() => setShowNotes(false)}
-          currentUser={displayName}
-          participants={participants}
-        />
+        {/* Notes Panel - Overlay with resizable width */}
+        {showNotes && (
+          <div 
+            className="absolute right-0 top-0 bottom-0 flex shadow-2xl z-50"
+            style={{ width: `${notesPanelWidth}px` }}
+          >
+            {/* Resize handle on the left side */}
+            <div
+              className="w-2 bg-gray-200 hover:bg-blue-500 transition-colors cursor-col-resize relative group flex items-center justify-center flex-shrink-0"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                const startX = e.clientX;
+                const startWidth = notesPanelWidth;
+
+                const handleMouseMove = (e: MouseEvent) => {
+                  const diff = startX - e.clientX;
+                  const newWidth = Math.min(Math.max(startWidth + diff, 280), 800);
+                  setNotesPanelWidth(newWidth);
+                };
+
+                const handleMouseUp = () => {
+                  document.removeEventListener('mousemove', handleMouseMove);
+                  document.removeEventListener('mouseup', handleMouseUp);
+                };
+
+                document.addEventListener('mousemove', handleMouseMove);
+                document.addEventListener('mouseup', handleMouseUp);
+              }}
+            >
+              {/* Visual grip indicator */}
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                <div className="flex flex-col gap-1">
+                  <div className="w-1 h-8 bg-gray-400 group-hover:bg-white rounded-full" />
+                </div>
+              </div>
+            </div>
+
+            {/* Notes panel */}
+            <div className="flex-1 h-full overflow-hidden">
+              <SharedNotesPanel
+                isVisible={showNotes}
+                onClose={() => setShowNotes(false)}
+                currentUser={displayName}
+                currentUserId={uid.toString()}
+                participants={participants}
+                noteContent={noteContent}
+                lockedBy={noteLock.userId}
+                lockedByName={noteLock.displayName}
+                onAcquireLock={acquireNoteLock}
+                onReleaseLock={releaseNoteLock}
+                onSendNoteUpdate={sendNoteUpdate}
+              />
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Control Bar */}

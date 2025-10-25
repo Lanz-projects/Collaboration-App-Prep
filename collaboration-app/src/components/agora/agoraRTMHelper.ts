@@ -19,13 +19,21 @@ export class AgoraRTMManager {
   private rtmClient: any;
   private userMetadataMap: Map<string | number, UserMetadata> = new Map();
   private onUserMetadataUpdate?: (metadata: Map<string | number, UserMetadata>) => void;
+  private onNoteLockChange?: (lock: { userId: string | null; displayName: string | null; isLocked: boolean }) => void;
+  private onNoteUpdate?: (content: string, userId: string) => void;
 
   constructor(config: RTMConfig) {
     this.config = config;
   }
 
-  async initialize(onUserMetadataUpdate: (metadata: Map<string | number, UserMetadata>) => void) {
+  async initialize(
+    onUserMetadataUpdate: (metadata: Map<string | number, UserMetadata>) => void,
+    onNoteLockChange?: (lock: { userId: string | null; displayName: string | null; isLocked: boolean }) => void,
+    onNoteUpdate?: (content: string, userId: string) => void
+  ) {
     this.onUserMetadataUpdate = onUserMetadataUpdate;
+    this.onNoteLockChange = onNoteLockChange;
+    this.onNoteUpdate = onNoteUpdate;
 
     try {
       // Create RTM client - handle both export styles
@@ -90,6 +98,29 @@ export class AgoraRTMManager {
         const metadata = JSON.parse(event.message);
         if (metadata.type === 'USER_METADATA') {
           this.updateUserMetadata(event.publisher, metadata.data);
+        }
+        else if (metadata.type === 'NOTE_LOCK_ACQUIRED') {
+          if (this.onNoteLockChange) {
+            this.onNoteLockChange({
+              userId: metadata.data.userId,
+              displayName: metadata.data.displayName,
+              isLocked: true
+            });
+          }
+        }
+        else if (metadata.type === 'NOTE_LOCK_RELEASED') {
+          if (this.onNoteLockChange) {
+            this.onNoteLockChange({
+              userId: null,
+              displayName: null,
+              isLocked: false
+            });
+          }
+        }
+        else if (metadata.type === 'NOTE_UPDATE') {
+          if (this.onNoteUpdate) {
+            this.onNoteUpdate(metadata.data.content, metadata.data.userId);
+          }
         }
       } catch (error) {
         console.error('Error parsing RTM message:', error);
@@ -200,6 +231,83 @@ export class AgoraRTMManager {
 
   getAllUserMetadata(): Map<string | number, UserMetadata> {
     return new Map(this.userMetadataMap);
+  }
+
+  async acquireNoteLock(displayName: string) {
+    const message = JSON.stringify({
+      type: 'NOTE_LOCK_ACQUIRED',
+      data: { 
+        userId: this.config.userId, 
+        displayName,
+        timestamp: Date.now()
+      }
+    });
+
+    const publishOptions = {
+      channelType: 'MESSAGE',
+    };
+
+    try {
+      const result = await this.rtmClient.publish(
+        this.config.channelName,
+        message,
+        publishOptions
+      );
+      console.log('Note lock acquired:', result);
+    } catch (error) {
+      console.error('Error acquiring note lock:', error);
+    }
+  }
+
+  async releaseNoteLock() {
+    const message = JSON.stringify({
+      type: 'NOTE_LOCK_RELEASED',
+      data: { 
+        userId: this.config.userId,
+        timestamp: Date.now()
+      }
+    });
+
+    const publishOptions = {
+      channelType: 'MESSAGE',
+    };
+
+    try {
+      const result = await this.rtmClient.publish(
+        this.config.channelName,
+        message,
+        publishOptions
+      );
+      console.log('Note lock released:', result);
+    } catch (error) {
+      console.error('Error releasing note lock:', error);
+    }
+  }
+
+  async sendNoteUpdate(content: string) {
+    const message = JSON.stringify({
+      type: 'NOTE_UPDATE',
+      data: { 
+        content,
+        userId: this.config.userId,
+        timestamp: Date.now()
+      }
+    });
+
+    const publishOptions = {
+      channelType: 'MESSAGE',
+    };
+
+    try {
+      await this.rtmClient.publish(
+        this.config.channelName,
+        message,
+        publishOptions
+      );
+      console.log('Note update sent');
+    } catch (error) {
+      console.error('Error sending note update:', error);
+    }
   }
 
   async cleanup() {

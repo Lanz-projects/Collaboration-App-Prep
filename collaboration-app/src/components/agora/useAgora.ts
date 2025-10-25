@@ -22,6 +22,11 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
     isActive: false,
     sharerUid: null,
   });
+  const [noteContent, setNoteContent] = useState('');
+  const [noteLock, setNoteLock] = useState<{
+    userId: string | null;
+    displayName: string | null;
+  }>({ userId: null, displayName: null });
 
   // Refs for Agora resources
   const clientRef = useRef<any>(null);
@@ -222,10 +227,23 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
           displayName,
         });
 
-        const rtmSuccess = await rtmManager.initialize((metadata) => {
-          console.log("RTM metadata updated:", metadata);
-          setUserMetadata(metadata);
-        });
+        const rtmSuccess = await rtmManager.initialize(
+          (metadata) => {
+            console.log("RTM metadata updated:", metadata);
+            setUserMetadata(metadata);
+          },
+          (lock) => {
+            console.log("Note lock changed:", lock);
+            setNoteLock({
+              userId: lock.userId,
+              displayName: lock.displayName
+            });
+          },
+          (content, userId) => {
+            console.log("Note updated by:", userId);
+            setNoteContent(content);
+          }
+        );
 
         if (rtmSuccess) {
           rtmManagerRef.current = rtmManager;
@@ -395,6 +413,24 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
     return metadata?.displayName || `User ${userId}`;
   }, [userMetadata]);
 
+  const acquireNoteLock = useCallback(async () => {
+    if (rtmManagerRef.current) {
+      await rtmManagerRef.current.acquireNoteLock(displayName);
+    }
+  }, [displayName]);
+
+  const releaseNoteLock = useCallback(async () => {
+    if (rtmManagerRef.current) {
+      await rtmManagerRef.current.releaseNoteLock();
+    }
+  }, []);
+
+  const sendNoteUpdate = useCallback(async (content: string) => {
+    if (rtmManagerRef.current) {
+      await rtmManagerRef.current.sendNoteUpdate(content);
+    }
+  }, []);
+
   return {
     // State
     isMicMuted,
@@ -407,6 +443,8 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
     localScreenTrack: localScreenTrackRef.current,
     uid,
     userMetadata,
+    noteContent,
+    noteLock,
 
     // Actions
     joinChannel,
@@ -416,5 +454,8 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
     startScreenShare,
     stopScreenShare,
     getUserDisplayName,
+    acquireNoteLock,
+    releaseNoteLock,
+    sendNoteUpdate,
   };
 }
