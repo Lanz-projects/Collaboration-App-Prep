@@ -8,6 +8,9 @@ import {
   type WorkspaceLayoutMode,
 } from "./view-options-menu";
 import { SharedNotesPanel } from "./shared-notes-panel";
+import { CollaborativeWhiteboard } from "./collab-whiteboard";
+import { LiveblocksProvider, ClientSideSuspense } from "@liveblocks/react/suspense";
+import { RoomProvider } from "../liveblocks.config";
 import {
   Mic,
   MicOff,
@@ -23,6 +26,7 @@ import { useAgoraRTC } from "./agora/useAgora";
 import { getUid } from "./agora/agoraHelpers";
 
 const APP_ID = import.meta.env.VITE_AGORA_APP_ID;
+const LIVEBLOCKS_PUBLIC_KEY = import.meta.env.VITE_LIVEBLOCKS_PUBLIC_KEY;
 
 interface MainRoomProps {
   roomId: string;
@@ -32,7 +36,7 @@ interface MainRoomProps {
   onLeaveRoom: () => void;
 }
 
-export function MainRoom({
+function MainRoomContent({
   roomId,
   roomCode,
   displayName,
@@ -44,7 +48,7 @@ export function MainRoom({
   const [videoLayout, setVideoLayout] = useState<VideoLayoutMode>("gallery");
   const [workspaceLayout, setWorkspaceLayout] = useState<WorkspaceLayoutMode>("split");
   const [expandedUserId, setExpandedUserId] = useState<string | number | null>(null);
-  const [notesPanelWidth, setNotesPanelWidth] = useState(400); // Track notes panel width
+  const [notesPanelWidth, setNotesPanelWidth] = useState(400);
 
   const uid = getUid();
 
@@ -75,9 +79,7 @@ export function MainRoom({
 
   // Re-play videos when layout changes
   useEffect(() => {
-    // Small delay to ensure DOM is ready
     const timer = setTimeout(() => {
-      // Re-play local video/screen in tile
       const localTrack = isScreenSharing ? localScreenTrack : localVideoTrack;
       if (localTrack && (!isCameraOff || isScreenSharing)) {
         const localPlayerContainer = document.getElementById(`user-${uid}`);
@@ -86,15 +88,12 @@ export function MainRoom({
         }
       }
 
-      // If local user is expanded in workspace, play there too
       if (expandedUserId === uid && localTrack) {
         const workspaceContainer = document.getElementById("workspace-video-container");
         if (workspaceContainer) {
-          // Clear container first
           workspaceContainer.innerHTML = '';
           localTrack.play(workspaceContainer, { fit: "contain" });
           
-          // Force the video element to maintain aspect ratio
           setTimeout(() => {
             const videoElement = workspaceContainer.querySelector('video');
             if (videoElement) {
@@ -107,7 +106,6 @@ export function MainRoom({
         }
       }
 
-      // Re-play remote videos in tiles
       remoteUsers.forEach((user) => {
         if (user.videoTrack && user.hasVideo) {
           const playerContainer = document.getElementById(`user-${user.uid}`);
@@ -115,15 +113,12 @@ export function MainRoom({
             user.videoTrack.play(playerContainer);
           }
 
-          // If this remote user is expanded in workspace
           if (expandedUserId === user.uid) {
             const workspaceContainer = document.getElementById("workspace-video-container");
             if (workspaceContainer) {
-              // Clear container first
               workspaceContainer.innerHTML = '';
               user.videoTrack.play(workspaceContainer, { fit: "contain" });
               
-              // Force the video element to maintain aspect ratio
               setTimeout(() => {
                 const videoElement = workspaceContainer.querySelector('video');
                 if (videoElement) {
@@ -160,7 +155,6 @@ export function MainRoom({
   const handleToggleScreenShare = async () => {
     if (isScreenSharing) {
       await stopScreenShare();
-      // If workspace was showing our screen share, clear it
       if (expandedUserId === uid) {
         setExpandedUserId(null);
         setWorkspaceLayout("split");
@@ -168,20 +162,17 @@ export function MainRoom({
     } else {
       await startScreenShare();
       setShowWhiteboard(false);
-      // Auto-expand our own screen share to workspace
       setExpandedUserId(uid);
       setWorkspaceLayout("focusWorkspace");
     }
   };
 
-  // Handle clicking on a video tile to expand it
   const handleVideoTileClick = (userId: string | number) => {
     setExpandedUserId(userId);
     setWorkspaceLayout("focusWorkspace");
     setShowWhiteboard(false);
   };
 
-  // Build participants list for VideoGrid
   const participants = [
     {
       name: displayName,
@@ -217,7 +208,6 @@ export function MainRoom({
   const roomName = roomId.split("#")[0];
 
   const getWorkspaceContent = () => {
-    // If a user is expanded, show their video feed
     if (expandedUserId !== null) {
       const isLocalUser = expandedUserId === uid;
       const remoteUser = remoteUsers.get(expandedUserId);
@@ -225,66 +215,58 @@ export function MainRoom({
       const displayNameForUser = isLocalUser ? displayName : getUserDisplayName(expandedUserId);
 
       return (
-        <div className="h-full relative bg-black rounded-lg border border-gray-200 overflow-hidden flex items-center justify-center">
-          {/* Video container - Agora renders here with proper aspect ratio */}
+        <div className="w-full flex-1 bg-gray-900 rounded-lg overflow-hidden relative flex flex-col">
           <div
             id="workspace-video-container"
-            className="w-full h-full bg-black"
-            style={{ 
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}
+            className="w-full flex-1 flex items-center justify-center bg-gray-900"
           />
-          
-          {/* Info badge overlay */}
-          <div className="absolute bottom-4 left-4 bg-black/70 text-white px-3 py-2 rounded text-sm font-medium z-10">
-            {displayNameForUser}'s {userIsScreenSharing ? "Screen Share" : "Camera"}
+          <div className="absolute bottom-4 left-4 bg-black/70 text-white px-4 py-2 rounded-lg flex items-center gap-2">
+            {userIsScreenSharing && <Monitor className="w-4 h-4" />}
+            <span className="font-medium">{displayNameForUser}</span>
+            {userIsScreenSharing && <span className="text-sm text-gray-300">• Sharing screen</span>}
           </div>
-
-          {/* Collapse button */}
-          <Button
-            variant="outline"
-            size="sm"
-            className="absolute top-4 right-4 border-gray-300 bg-black/50 text-white hover:bg-black/70 z-10"
+          <button
             onClick={() => {
               setExpandedUserId(null);
               setWorkspaceLayout("split");
             }}
+            className="absolute top-4 right-4 bg-black/70 text-white p-2 rounded-lg hover:bg-black/90 transition-colors"
+            title="Minimize"
           >
-            <Minimize2 className="w-4 h-4 mr-2" />
-            Collapse
-          </Button>
+            <Minimize2 className="w-5 h-5" />
+          </button>
         </div>
       );
     }
 
     if (showWhiteboard) {
       return (
-        <div className="h-full flex items-center justify-center text-gray-600 relative bg-white rounded-lg border border-gray-200">
-          <div className="text-center">
-            <PenTool className="w-16 h-16 mx-auto mb-4 text-blue-500" />
-            <p className="text-lg font-medium text-gray-900">
-              Whiteboard Active
-            </p>
-            <p className="text-sm text-gray-600 mt-1">
-              Collaborative drawing space
-            </p>
-          </div>
+        <div className="flex-1 bg-white rounded-lg overflow-hidden relative">
+          <ClientSideSuspense fallback={
+            <div className="w-full h-full flex items-center justify-center bg-white">
+              <div className="text-center">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600 mx-auto mb-2"></div>
+                <p className="text-sm text-gray-600">Loading whiteboard...</p>
+              </div>
+            </div>
+          }>
+            <CollaborativeWhiteboard
+              isVisible={showWhiteboard}
+              onClose={() => setShowWhiteboard(false)}
+              participants={participants}
+            />
+          </ClientSideSuspense>
         </div>
       );
     }
 
     return (
-      <div className="h-full flex items-center justify-center text-gray-600 bg-white rounded-lg border border-gray-200">
-        <div className="text-center">
-          <div className="flex gap-6 justify-center mb-6">
-            <Monitor className="w-16 h-16 text-gray-400" />
-            <PenTool className="w-16 h-16 text-gray-400" />
-          </div>
-          <p className="text-lg font-medium text-gray-900">Workspace Area</p>
-          <p className="text-sm text-gray-600 mt-1">
-            Click on a video tile to expand, or use the whiteboard
+      <div className="flex-1 min-h-0 bg-gray-100 rounded-lg flex items-center justify-center">
+        <div className="text-center text-gray-400">
+          <FileText className="w-16 h-16 mx-auto mb-4" />
+          <p className="text-xl mb-2">Workspace</p>
+          <p className="text-sm text-gray-500">
+            Click on a video tile to view it here, or use the whiteboard
           </p>
         </div>
       </div>
@@ -293,76 +275,36 @@ export function MainRoom({
 
   const renderMainContent = () => {
     switch (workspaceLayout) {
-      case "fullVideo":
-        return (
-          <div className="flex-1 p-6">
-            <VideoGrid
-              participants={participants}
-              videoLayout={videoLayout}
-              workspaceLayout={workspaceLayout}
-              onTileClick={handleVideoTileClick}
-              className="h-full bg-white rounded-lg shadow-sm border border-gray-200"
-            />
-          </div>
-        );
-
       case "focusWorkspace":
         return (
-          <div className="flex-1 flex flex-col">
-            <div className="p-2 border-b border-border bg-muted/30">
-              <div className="flex items-center justify-end">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setWorkspaceLayout("split");
-                    setExpandedUserId(null);
-                  }}
-                >
-                  <Minimize2 className="w-4 h-4 mr-2" />
-                  Exit Focus
-                </Button>
-              </div>
-            </div>
-            <div className="flex-1 p-4">
-              <div className="h-full border border-border rounded-lg bg-card">
-                {getWorkspaceContent()}
-              </div>
-            </div>
+          <div className="h-full flex flex-col p-6">
+            {getWorkspaceContent()}
           </div>
         );
 
       case "focusScreenShare":
         return (
-          <div className="flex-1 flex flex-col">
-            <div className="p-2 border-b border-border bg-muted/30">
-              <div className="flex items-center justify-end">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setWorkspaceLayout("split")}
-                >
-                  <Minimize2 className="w-4 h-4 mr-2" />
-                  Exit Focus
-                </Button>
-              </div>
-            </div>
-            <div className="flex-1 bg-black flex items-center justify-center">
-              <div className="text-center text-white">
-                <Monitor className="w-16 h-16 mx-auto mb-4 text-green-400" />
-                <p className="text-xl mb-2">Screen Share Mode</p>
-                <p className="text-sm text-gray-300">
-                  Click on a screen sharing tile to view it here
-                </p>
-              </div>
+          <div className="h-full flex items-center justify-center p-6">
+            <div className="max-w-4xl w-full h-full flex flex-col">
+              {isScreenSharing ? (
+                getWorkspaceContent()
+              ) : (
+                <div className="bg-gray-100 rounded-lg p-12 text-center">
+                  <Monitor className="w-16 h-16 mx-auto mb-4 text-green-400" />
+                  <p className="text-xl mb-2">Screen Share Mode</p>
+                  <p className="text-sm text-gray-300">
+                    Click on a screen sharing tile to view it here
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         );
 
-      default: // 'split'
+      default:
         return (
-          <div className="flex-1 flex flex-col">
-            <div className="p-6 border-b border-gray-200 bg-white">
+          <div className="flex-1 min-h-0 flex flex-col">
+            <div className="p-6 border-b border-gray-200 bg-white flex-shrink-0">
               <VideoGrid
                 participants={participants}
                 videoLayout={videoLayout}
@@ -371,7 +313,7 @@ export function MainRoom({
                 className="bg-gray-50 rounded-lg p-4"
               />
             </div>
-            <div className="flex-1 p-6">{getWorkspaceContent()}</div>
+            <div className="flex-1 min-h-0 p-6 flex flex-col">{getWorkspaceContent()}</div>
           </div>
         );
     }
@@ -380,7 +322,7 @@ export function MainRoom({
   return (
     <div className="h-screen flex flex-col bg-gray-50">
       {/* Header */}
-      <header className="flex items-center justify-between p-6 border-b border-gray-200 bg-white shadow-sm">
+      <header className="flex items-center justify-between p-6 border-b border-gray-200 bg-white shadow-sm flex-shrink-0">
         <div className="flex items-center gap-6">
           <div>
             <h1 className="text-2xl font-semibold text-gray-900">
@@ -417,11 +359,8 @@ export function MainRoom({
       </header>
 
       {/* Main Content */}
-      <div className="flex-1 flex relative overflow-hidden">
-        {/* Main content - always full width */}
-        <div className="flex-1">
-          {renderMainContent()}
-        </div>
+      <div className="flex-1 min-h-0 flex flex-col relative">
+        {renderMainContent()}
 
         {/* Notes Panel - Overlay with resizable width */}
         {showNotes && (
@@ -429,7 +368,6 @@ export function MainRoom({
             className="absolute right-0 top-0 bottom-0 flex shadow-2xl z-50"
             style={{ width: `${notesPanelWidth}px` }}
           >
-            {/* Resize handle on the left side */}
             <div
               className="w-2 bg-gray-200 hover:bg-blue-500 transition-colors cursor-col-resize relative group flex items-center justify-center flex-shrink-0"
               onMouseDown={(e) => {
@@ -452,7 +390,6 @@ export function MainRoom({
                 document.addEventListener('mouseup', handleMouseUp);
               }}
             >
-              {/* Visual grip indicator */}
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                 <div className="flex flex-col gap-1">
                   <div className="w-1 h-8 bg-gray-400 group-hover:bg-white rounded-full" />
@@ -460,7 +397,6 @@ export function MainRoom({
               </div>
             </div>
 
-            {/* Notes panel */}
             <div className="flex-1 h-full overflow-hidden">
               <SharedNotesPanel
                 isVisible={showNotes}
@@ -483,7 +419,7 @@ export function MainRoom({
       {/* Control Bar */}
       {workspaceLayout !== "focusWorkspace" &&
         workspaceLayout !== "focusScreenShare" && (
-          <div className="p-6 border-t border-gray-200 bg-white shadow-lg">
+          <div className="p-6 border-t border-gray-200 bg-white shadow-lg flex-shrink-0">
             <div className="flex items-center justify-center gap-6">
               <Button
                 variant={isMicMuted ? "destructive" : "secondary"}
@@ -541,8 +477,9 @@ export function MainRoom({
                 onClick={() => {
                   setShowWhiteboard(!showWhiteboard);
                   if (!showWhiteboard) {
-                    stopScreenShare();
+                    // Close any expanded video to show whiteboard in workspace
                     setExpandedUserId(null);
+                    stopScreenShare();
                   }
                 }}
                 className={`flex items-center gap-3 px-6 py-3 rounded-lg font-medium transition-colors ${
@@ -572,5 +509,36 @@ export function MainRoom({
           </div>
         )}
     </div>
+  );
+}
+
+// Wrapper component with Liveblocks providers
+export function MainRoom(props: MainRoomProps) {
+  if (!LIVEBLOCKS_PUBLIC_KEY) {
+    console.error("VITE_LIVEBLOCKS_PUBLIC_KEY is not set in environment variables");
+    return (
+      <div className="h-screen flex items-center justify-center">
+        <div className="text-center">
+          <p className="text-red-600 font-semibold mb-2">Configuration Error</p>
+          <p className="text-gray-600">Liveblocks API key is not configured.</p>
+          <p className="text-sm text-gray-500 mt-2">Please add VITE_LIVEBLOCKS_PUBLIC_KEY to your .env file</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <LiveblocksProvider publicApiKey={LIVEBLOCKS_PUBLIC_KEY}>
+      <RoomProvider 
+        id={props.roomId}
+        initialPresence={{
+          cursor: null,
+          userName: props.displayName,
+          userColor: `#${Math.floor(Math.random()*16777215).toString(16)}`,
+        }}
+      >
+        <MainRoomContent {...props} />
+      </RoomProvider>
+    </LiveblocksProvider>
   );
 }
