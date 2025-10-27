@@ -140,6 +140,24 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
     []
   );
 
+  const handleUserJoined = useCallback((user: any) => {
+    console.log("User joined:", user.uid);
+    setRemoteUsers((prev) => {
+      const newMap = new Map(prev);
+      if (!newMap.has(user.uid)) {
+        newMap.set(user.uid, {
+          uid: user.uid,
+          hasVideo: false,
+          hasAudio: false,
+          videoTrack: undefined,
+          audioTrack: undefined,
+          isScreenSharing: false,
+        });
+      }
+      return newMap;
+    });
+  }, []);
+
   const handleUserLeft = useCallback((user: any) => {
     console.log("User left:", user.uid);
     setRemoteUsers((prev) => {
@@ -159,29 +177,47 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
     });
   }, []);
 
-  // Join stream (enable camera and mic)
+  // Join stream (enable camera and mic) - with graceful camera failure handling
   const joinStream = useCallback(async () => {
     try {
       if (!clientRef.current) return;
 
-      const [audioTrack, videoTrack] =
-        await AgoraRTC.createMicrophoneAndCameraTracks(
-          {},
-          {
-            encoderConfig: {
-              width: { min: 640, ideal: 1920, max: 1920 },
-              height: { min: 480, ideal: 1080, max: 1080 },
-            },
-          }
-        );
+      const tracksToPublish: any[] = [];
 
-      localAudioTrackRef.current = audioTrack;
-      localVideoTrackRef.current = videoTrack;
+      // Try to create audio track
+      try {
+        const audioTrack = await AgoraRTC.createMicrophoneAudioTrack();
+        localAudioTrackRef.current = audioTrack;
+        tracksToPublish.push(audioTrack);
+        console.log("✓ Created microphone track");
+      } catch (error) {
+        console.warn("Could not create microphone track:", error);
+      }
 
-      playVideoTrack(videoTrack, `user-${uid}`, 0);
+      // Try to create video track
+      try {
+        const videoTrack = await AgoraRTC.createCameraVideoTrack({
+          encoderConfig: {
+            width: { min: 640, ideal: 1920, max: 1920 },
+            height: { min: 480, ideal: 1080, max: 1080 },
+          },
+        });
+        localVideoTrackRef.current = videoTrack;
+        tracksToPublish.push(videoTrack);
+        playVideoTrack(videoTrack, `user-${uid}`, 0);
+        console.log("✓ Created camera track");
+      } catch (error) {
+        console.warn("Could not create camera track:", error);
+        setIsCameraOff(true);
+      }
 
-      await clientRef.current.publish([audioTrack, videoTrack]);
-      console.log("Published local tracks");
+      // Publish whatever tracks we successfully created
+      if (tracksToPublish.length > 0) {
+        await clientRef.current.publish(tracksToPublish);
+        console.log(`Published ${tracksToPublish.length} local track(s)`);
+      } else {
+        console.warn("No tracks available to publish");
+      }
     } catch (error) {
       console.error("Error joining stream:", error);
     }
@@ -205,6 +241,7 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
         const client = AgoraRTC.createClient({ mode: "rtc", codec: "vp8" });
         clientRef.current = client;
 
+        client.on("user-joined", handleUserJoined);
         client.on("user-published", handleUserPublished);
         client.on("user-unpublished", handleUserUnpublished);
         client.on("user-left", handleUserLeft);
@@ -215,6 +252,28 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
         hasInitializedRef.current = true;
 
         console.log("✅ Successfully joined RTC channel:", roomId);
+
+        // Get existing users in the channel
+        const existingUsers = client.remoteUsers;
+        if (existingUsers && existingUsers.length > 0) {
+          console.log("Found existing users in channel:", existingUsers.map((u: any) => u.uid));
+          setRemoteUsers((prev) => {
+            const newMap = new Map(prev);
+            existingUsers.forEach((user: any) => {
+              if (!newMap.has(user.uid)) {
+                newMap.set(user.uid, {
+                  uid: user.uid,
+                  hasVideo: false,
+                  hasAudio: false,
+                  videoTrack: undefined,
+                  audioTrack: undefined,
+                  isScreenSharing: false,
+                });
+              }
+            });
+            return newMap;
+          });
+        }
 
         await joinStream();
 
@@ -271,7 +330,7 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []); // Empty deps to run once
+  }, []); // Empty deps to run once - handlers are stable via useCallback
 
   // Actions
   const joinChannel = useCallback(async () => {
