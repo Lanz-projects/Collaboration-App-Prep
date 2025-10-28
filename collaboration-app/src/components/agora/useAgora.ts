@@ -18,6 +18,10 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
     new Map()
   );
   const [isConnected, setIsConnected] = useState(false);
+  const [hasMediaAccess, setHasMediaAccess] = useState<{audio: boolean, video: boolean}>({
+    audio: false,
+    video: false,
+  });
   const [screenSharingState, setScreenSharingState] = useState<ScreenSharingState>({
     isActive: false,
     sharerUid: null,
@@ -154,31 +158,87 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
     });
   }, []);
 
-  // Join stream (enable camera and mic)
+  // Join stream (enable camera and mic) - with graceful fallback
   const joinStream = useCallback(async () => {
-    try {
-      if (!clientRef.current) return;
+    if (!clientRef.current) return;
 
-      const [audioTrack, videoTrack] =
-        await AgoraRTC.createMicrophoneAndCameraTracks(
-          {},
-          {
+    let audioTrack = null;
+    let videoTrack = null;
+    const tracksToPublish = [];
+
+    try {
+      // Try to get both audio and video
+      console.log("Attempting to get camera and microphone...");
+      const tracks = await AgoraRTC.createMicrophoneAndCameraTracks(
+        {},
+        {
+          encoderConfig: {
+            width: { min: 640, ideal: 1920, max: 1920 },
+            height: { min: 480, ideal: 1080, max: 1080 },
+          },
+        }
+      );
+
+      audioTrack = tracks[0];
+      videoTrack = tracks[1];
+      
+      setHasMediaAccess({ audio: true, video: true });
+      console.log("✅ Got both camera and microphone");
+    } catch (error: any) {
+      console.warn("Failed to get camera and microphone:", error);
+      
+      // Try audio only
+      try {
+        console.log("Attempting to get microphone only...");
+        audioTrack = await AgoraRTC.createMicrophoneAudioTrack();
+        setHasMediaAccess({ audio: true, video: false });
+        setIsCameraOff(true);
+        console.log("✅ Got microphone only");
+      } catch (audioError) {
+        console.warn("Failed to get microphone:", audioError);
+        
+        // Try video only
+        try {
+          console.log("Attempting to get camera only...");
+          videoTrack = await AgoraRTC.createCameraVideoTrack({
             encoderConfig: {
               width: { min: 640, ideal: 1920, max: 1920 },
               height: { min: 480, ideal: 1080, max: 1080 },
             },
-          }
-        );
+          });
+          setHasMediaAccess({ audio: false, video: true });
+          setIsMicMuted(true);
+          console.log("✅ Got camera only");
+        } catch (videoError) {
+          console.error("Failed to get any media devices:", videoError);
+          setHasMediaAccess({ audio: false, video: false });
+          // User will join without any media - they can still see/hear others
+          console.log("⚠️ Joining without media - user can still see/hear others");
+          return;
+        }
+      }
+    }
 
+    // Store and publish whatever tracks we got
+    if (audioTrack) {
       localAudioTrackRef.current = audioTrack;
+      tracksToPublish.push(audioTrack);
+    }
+
+    if (videoTrack) {
       localVideoTrackRef.current = videoTrack;
-
+      tracksToPublish.push(videoTrack);
       playVideoTrack(videoTrack, `user-${uid}`, 0);
+    }
 
-      await clientRef.current.publish([audioTrack, videoTrack]);
-      console.log("Published local tracks");
-    } catch (error) {
-      console.error("Error joining stream:", error);
+    // Only publish if we have at least one track
+    if (tracksToPublish.length > 0) {
+      try {
+        await clientRef.current.publish(tracksToPublish);
+        console.log(`Published ${tracksToPublish.length} local track(s)`);
+      } catch (error) {
+        console.error("Error publishing tracks:", error);
+      }
     }
   }, [uid]);
 
@@ -211,6 +271,7 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
 
         console.log("✅ Successfully joined RTC channel:", roomId);
 
+        // Try to join with media (will gracefully handle permission denials)
         await joinStream();
 
         // Initialize RTM
@@ -297,18 +358,45 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
   }, [isScreenSharing]);
 
   const toggleMicrophone = useCallback(async () => {
-    if (localAudioTrackRef.current) {
-      await localAudioTrackRef.current.setEnabled(isMicMuted);
-      setIsMicMuted(!isMicMuted);
+    if (!localAudioTrackRef.current) {
+      console.warn("No audio track available");
+      return;
     }
+    
+    await localAudioTrackRef.current.setEnabled(isMicMuted);
+    setIsMicMuted(!isMicMuted);
   }, [isMicMuted]);
 
   const toggleCamera = useCallback(async () => {
-    if (localVideoTrackRef.current) {
-      await localVideoTrackRef.current.setEnabled(isCameraOff);
-      setIsCameraOff(!isCameraOff);
+    if (!localVideoTrackRef.current) {
+      // If no camera track, try to create one
+      try {
+        const videoTrack = await AgoraRTC.createCameraVideoTrack({
+          encoderConfig: {
+            width: { min: 640, ideal: 1920, max: 1920 },
+            height: { min: 480, ideal: 1080, max: 1080 },
+          },
+        });
+        
+        localVideoTrackRef.current = videoTrack;
+        playVideoTrack(videoTrack, `user-${uid}`, 0);
+        
+        if (clientRef.current) {
+          await clientRef.current.publish([videoTrack]);
+        }
+        
+        setIsCameraOff(false);
+        setHasMediaAccess(prev => ({ ...prev, video: true }));
+        console.log("Camera enabled");
+      } catch (error) {
+        console.error("Failed to enable camera:", error);
+      }
+      return;
     }
-  }, [isCameraOff]);
+    
+    await localVideoTrackRef.current.setEnabled(isCameraOff);
+    setIsCameraOff(!isCameraOff);
+  }, [isCameraOff, uid]);
 
   const startScreenShare = useCallback(async () => {
     if (!clientRef.current || isScreenSharing) return;
@@ -403,6 +491,7 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
     remoteUsers,
     isConnected,
     screenSharingState,
+    hasMediaAccess,
     localVideoTrack: localVideoTrackRef.current,
     localScreenTrack: localScreenTrackRef.current,
     uid,
