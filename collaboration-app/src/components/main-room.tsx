@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Button } from "./ui/button";
 import { Badge } from "./ui/badge";
 import { VideoGrid } from "./video-grid";
@@ -9,6 +9,7 @@ import {
 } from "./view-options-menu";
 import { SharedNotesPanel } from "./shared-notes-panel";
 import { CollaborativeWhiteboard } from "./collab-whiteboard";
+import { ParticipantsDropdown } from "./participants-dropdown";
 import { LiveblocksProvider, ClientSideSuspense } from "@liveblocks/react/suspense";
 import { RoomProvider } from "../liveblocks.config";
 import {
@@ -49,6 +50,9 @@ function MainRoomContent({
   const [workspaceLayout, setWorkspaceLayout] = useState<WorkspaceLayoutMode>("split");
   const [expandedUserId, setExpandedUserId] = useState<string | number | null>(null);
   const [notesPanelWidth, setNotesPanelWidth] = useState(400);
+  const [isParticipantsOpen, setIsParticipantsOpen] = useState(false);
+
+  const participantsBadgeRef = useRef<HTMLDivElement>(null);
 
   const uid = getUid();
 
@@ -332,13 +336,27 @@ function MainRoomContent({
               Code: {roomCode} {isCreator && "• Created by you"}
             </p>
           </div>
-          <Badge
-            variant="outline"
-            className="flex items-center gap-2 px-3 py-1 bg-blue-50 border-blue-200 text-blue-700"
-          >
-            <Users className="w-4 h-4" />
-            {participants.length} participants
-          </Badge>
+          <div className="relative">
+            <div
+              ref={participantsBadgeRef}
+              onClick={() => setIsParticipantsOpen(!isParticipantsOpen)}
+              className="cursor-pointer"
+            >
+              <Badge
+                variant="outline"
+                className="flex items-center gap-2 px-3 py-1 bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100 transition-colors"
+              >
+                <Users className="w-4 h-4" />
+                {participants.length} participants
+              </Badge>
+            </div>
+            <ParticipantsDropdown
+              participants={participants}
+              isOpen={isParticipantsOpen}
+              onClose={() => setIsParticipantsOpen(false)}
+              anchorRef={participantsBadgeRef as React.RefObject<HTMLElement>}
+            />
+          </div>
         </div>
         <div className="flex items-center gap-4">
           <ViewOptionsMenu
