@@ -266,7 +266,7 @@ function MainRoomContent({
           <FileText className="w-16 h-16 mx-auto mb-4" />
           <p className="text-xl mb-2">Workspace</p>
           <p className="text-sm text-gray-500">
-            Click on a video tile to view it here, or use the whiteboard
+            Display the Whiteboard here.
           </p>
         </div>
       </div>
