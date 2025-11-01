@@ -85,7 +85,7 @@ function MainRoomContent({
   useEffect(() => {
     const timer = setTimeout(() => {
       const localTrack = isScreenSharing ? localScreenTrack : localVideoTrack;
-      if (localTrack && (!isCameraOff || isScreenSharing)) {
+      if (localTrack) {
         const localPlayerContainer = document.getElementById(`user-${uid}`);
         if (localPlayerContainer) {
           localTrack.play(localPlayerContainer);
