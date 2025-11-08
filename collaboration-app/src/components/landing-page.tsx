@@ -18,102 +18,90 @@ interface LandingPageProps {
   ) => void;
 }
 
-// Allowed characters for room codes based on Agora documentation
-// Excludes: . * / \ and non-printable ASCII
-const ALLOWED_CHARS = 
+// Agora channel names exclude: . * / \ and non-printable ASCII characters
+const ALLOWED_CHARS =
   'abcdefghijklmnopqrstuvwxyz' +
   'ABCDEFGHIJKLMNOPQRSTUVWXYZ' +
   '0123456789' +
-  '!#$%&()+,-:;<=>?@[]^_{|}~` ' + // includes space and underscore
+  '!#$%&()+,-:;<=>?@[]^_{|}~` ' +
   '';
 
-// Generate a random room code (4-8 characters)
 const generateRoomCode = (): string => {
-  const length = Math.floor(Math.random() * 5) + 4; // Random length between 4-8
+  const length = Math.floor(Math.random() * 5) + 4;
   let code = '';
-  
+
   for (let i = 0; i < length; i++) {
     const randomIndex = Math.floor(Math.random() * ALLOWED_CHARS.length);
     code += ALLOWED_CHARS[randomIndex];
   }
-  
-  // Ensure it doesn't start with underscore (Agora rule)
+
   if (code.startsWith('_')) {
-    code = ALLOWED_CHARS[Math.floor(Math.random() * 62)] + code.slice(1); // Use alphanumeric for first char
+    code = ALLOWED_CHARS[Math.floor(Math.random() * 62)] + code.slice(1);
   }
-  
+
   return code;
 };
 
-// Validate room code according to Agora rules
 const validateRoomCode = (code: string): { isValid: boolean; error?: string } => {
   if (!code || code.length === 0) {
     return { isValid: false, error: 'Room code cannot be empty' };
   }
-  
+
   if (code.length < 4 || code.length > 8) {
     return { isValid: false, error: 'Room code must be 4-8 characters' };
   }
-  
+
   if (code.startsWith('_')) {
     return { isValid: false, error: 'Room code cannot start with underscore' };
   }
-  
-  // Check if all characters are in the allowed set
+
   for (let char of code) {
     if (!ALLOWED_CHARS.includes(char)) {
       return { isValid: false, error: `Character '${char}' is not allowed` };
     }
   }
-  
+
   return { isValid: true };
 };
 
-// Validate room ID according to Agora rules (same as room code but different length)
 const validateRoomId = (id: string): { isValid: boolean; error?: string } => {
   if (!id || id.length === 0) {
     return { isValid: false, error: 'Room ID cannot be empty' };
   }
-  
+
   if (id.length > 25) {
     return { isValid: false, error: 'Room ID must be 25 characters or less' };
   }
-  
+
   if (id.startsWith('_')) {
     return { isValid: false, error: 'Room ID cannot start with underscore' };
   }
-  
-  // Check if all characters are in the allowed set
+
   for (let char of id) {
     if (!ALLOWED_CHARS.includes(char)) {
       return { isValid: false, error: `Character '${char}' is not allowed` };
     }
   }
-  
+
   return { isValid: true };
 };
 
 export function LandingPage({ onJoinRoom, onCreateRoom }: LandingPageProps) {
-  // Join Room state
   const [joinRoomId, setJoinRoomId] = useState("");
   const [joinRoomCode, setJoinRoomCode] = useState("");
   const [joinDisplayName, setJoinDisplayName] = useState("");
   const [joinCodeError, setJoinCodeError] = useState("");
   const [joinRoomIdError, setJoinRoomIdError] = useState("");
 
-  // Create Room state
   const [createRoomId, setCreateRoomId] = useState("");
   const [generatedRoomCode, setGeneratedRoomCode] = useState("");
   const [createDisplayName, setCreateDisplayName] = useState("");
   const [createCodeError, setCreateCodeError] = useState("");
   const [createRoomIdError, setCreateRoomIdError] = useState("");
 
-  // Initialize: Generate random room code and load saved display name
   useEffect(() => {
-    // Generate initial room code
     setGeneratedRoomCode(generateRoomCode());
-    
-    // Load saved display name from sessionStorage if it exists
+
     const savedDisplayName = sessionStorage.getItem('display_name');
     if (savedDisplayName) {
       setJoinDisplayName(savedDisplayName);
@@ -122,9 +110,8 @@ export function LandingPage({ onJoinRoom, onCreateRoom }: LandingPageProps) {
   }, []);
 
   const handleJoinRoomIdChange = (value: string) => {
-    // Allow typing, validate, and set error if invalid
     setJoinRoomId(value);
-    
+
     if (value.length > 0) {
       const validation = validateRoomId(value);
       if (!validation.isValid) {
@@ -138,9 +125,8 @@ export function LandingPage({ onJoinRoom, onCreateRoom }: LandingPageProps) {
   };
 
   const handleJoinRoomCodeChange = (value: string) => {
-    // Allow typing, validate, and set error if invalid
     setJoinRoomCode(value);
-    
+
     if (value.length > 0) {
       const validation = validateRoomCode(value);
       if (!validation.isValid) {
@@ -154,9 +140,8 @@ export function LandingPage({ onJoinRoom, onCreateRoom }: LandingPageProps) {
   };
 
   const handleCreateRoomIdChange = (value: string) => {
-    // Allow typing, validate, and set error if invalid
     setCreateRoomId(value);
-    
+
     if (value.length > 0) {
       const validation = validateRoomId(value);
       if (!validation.isValid) {
@@ -170,9 +155,8 @@ export function LandingPage({ onJoinRoom, onCreateRoom }: LandingPageProps) {
   };
 
   const handleCreateRoomCodeChange = (value: string) => {
-    // Allow typing, validate, and set error if invalid
     setGeneratedRoomCode(value);
-    
+
     if (value.length > 0) {
       const validation = validateRoomCode(value);
       if (!validation.isValid) {
@@ -187,23 +171,20 @@ export function LandingPage({ onJoinRoom, onCreateRoom }: LandingPageProps) {
 
   const handleJoinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    
-    // Validate that all required fields are filled
+
     if (joinRoomId.trim() && joinRoomCode.trim() && joinDisplayName.trim()) {
-      // Validate room ID
       const idValidation = validateRoomId(joinRoomId.trim());
       if (!idValidation.isValid) {
         setJoinRoomIdError(idValidation.error || 'Invalid room ID');
         return;
       }
-      
-      // Validate room code
+
       const codeValidation = validateRoomCode(joinRoomCode.trim());
       if (!codeValidation.isValid) {
         setJoinCodeError(codeValidation.error || 'Invalid room code');
         return;
       }
-      
+
       onJoinRoom(
         joinRoomId.trim(),
         joinRoomCode.trim(),
@@ -214,23 +195,20 @@ export function LandingPage({ onJoinRoom, onCreateRoom }: LandingPageProps) {
 
   const handleCreateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    
-    // Validate that all required fields are filled
+
     if (createRoomId.trim() && generatedRoomCode.trim() && createDisplayName.trim()) {
-      // Validate room ID
       const idValidation = validateRoomId(createRoomId.trim());
       if (!idValidation.isValid) {
         setCreateRoomIdError(idValidation.error || 'Invalid room ID');
         return;
       }
-      
-      // Validate room code
+
       const codeValidation = validateRoomCode(generatedRoomCode.trim());
       if (!codeValidation.isValid) {
         setCreateCodeError(codeValidation.error || 'Invalid room code');
         return;
       }
-      
+
       onCreateRoom(
         createRoomId.trim(),
         generatedRoomCode.trim(),

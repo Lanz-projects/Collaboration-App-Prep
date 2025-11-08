@@ -81,7 +81,7 @@ function MainRoomContent({
     displayName,
   });
 
-  // Re-play videos when layout changes
+  // Re-render video tracks when layout or video state changes to ensure proper display
   useEffect(() => {
     const timer = setTimeout(() => {
       const localTrack = isScreenSharing ? localScreenTrack : localVideoTrack;
@@ -97,7 +97,7 @@ function MainRoomContent({
         if (workspaceContainer) {
           workspaceContainer.innerHTML = '';
           localTrack.play(workspaceContainer, { fit: "contain" });
-          
+
           setTimeout(() => {
             const videoElement = workspaceContainer.querySelector('video');
             if (videoElement) {
@@ -122,7 +122,7 @@ function MainRoomContent({
             if (workspaceContainer) {
               workspaceContainer.innerHTML = '';
               user.videoTrack.play(workspaceContainer, { fit: "contain" });
-              
+
               setTimeout(() => {
                 const videoElement = workspaceContainer.querySelector('video');
                 if (videoElement) {
@@ -164,10 +164,8 @@ function MainRoomContent({
         setWorkspaceLayout("split");
       }
     } else {
-      // Don't change layout yet - wait for screen share to actually start
       const success = await startScreenShare();
-      
-      // Only expand if screen share actually started
+
       if (success) {
         setShowWhiteboard(false);
         setExpandedUserId(uid);
@@ -330,7 +328,6 @@ function MainRoomContent({
 
   return (
     <div className="h-screen flex flex-col bg-gray-50">
-      {/* Header */}
       <header className="flex items-center justify-between p-6 border-b border-gray-200 bg-white shadow-sm flex-shrink-0">
         <div className="flex items-center gap-6">
           <div>
@@ -381,16 +378,14 @@ function MainRoomContent({
         </div>
       </header>
 
-      {/* Main Content */}
       <div className="flex-1 min-h-0 flex flex-col relative">
         {renderMainContent()}
-
-        {/* Notes Panel - Overlay with resizable width */}
         {showNotes && (
-          <div 
+          <div
             className="absolute right-0 top-0 bottom-0 flex shadow-2xl z-50"
             style={{ width: `${notesPanelWidth}px` }}
           >
+            {/* Resizable drag handle */}
             <div
               className="w-2 bg-gray-200 hover:bg-blue-500 transition-colors cursor-col-resize relative group flex items-center justify-center flex-shrink-0"
               onMouseDown={(e) => {
@@ -439,7 +434,6 @@ function MainRoomContent({
         )}
       </div>
 
-      {/* Control Bar */}
       {workspaceLayout !== "focusWorkspace" &&
         workspaceLayout !== "focusScreenShare" && (
           <div className="p-6 border-t border-gray-200 bg-white shadow-lg flex-shrink-0">
@@ -500,7 +494,6 @@ function MainRoomContent({
                 onClick={() => {
                   setShowWhiteboard(!showWhiteboard);
                   if (!showWhiteboard) {
-                    // Close any expanded video to show whiteboard in workspace
                     setExpandedUserId(null);
                     stopScreenShare();
                   }
@@ -535,7 +528,6 @@ function MainRoomContent({
   );
 }
 
-// Wrapper component with Liveblocks providers
 export function MainRoom(props: MainRoomProps) {
   if (!LIVEBLOCKS_PUBLIC_KEY) {
     console.error("VITE_LIVEBLOCKS_PUBLIC_KEY is not set in environment variables");

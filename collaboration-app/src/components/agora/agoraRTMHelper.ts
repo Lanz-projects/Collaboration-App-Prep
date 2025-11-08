@@ -11,7 +11,7 @@ export interface RTMConfig {
   userId: string;
   channelName: string;
   displayName: string;
-  token?: string; // Optional token
+  token?: string;
 }
 
 export class AgoraRTMManager {
@@ -36,7 +36,7 @@ export class AgoraRTMManager {
     this.onNoteUpdate = onNoteUpdate;
 
     try {
-      // Create RTM client - handle both export styles
+      // Handle different export styles from Agora RTM SDK
       let RTMConstructor;
       if (AgoraRTM && typeof AgoraRTM === 'object' && 'RTM' in AgoraRTM) {
         RTMConstructor = (AgoraRTM as { RTM: any }).RTM;
@@ -46,35 +46,29 @@ export class AgoraRTMManager {
 
       this.rtmClient = new RTMConstructor(this.config.appId, this.config.userId);
 
-      // Set up event listeners
       this.setupEventListeners();
 
-      // Login to RTM with or without token
       console.log('Attempting RTM login...');
       console.log('App ID:', this.config.appId);
       console.log('User ID:', this.config.userId);
       console.log('Token provided:', !!this.config.token);
-      
+
       if (this.config.token) {
         await this.rtmClient.login({ token: this.config.token });
       } else {
-        // Try without token (testing mode)
         await this.rtmClient.login();
       }
-      
+
       console.log('✅ RTM login successful');
 
-      // Subscribe to channel - remove withMetadata as storage service isn't available
       const subscribeOptions = {
         withMessage: true,
         withPresence: true,
-        // withMetadata: true, // Removed - requires storage service
       };
 
       await this.rtmClient.subscribe(this.config.channelName, subscribeOptions);
       console.log('✅ RTM channel subscription successful');
 
-      // Publish own metadata after a short delay
       setTimeout(() => {
         this.publishOwnMetadata();
       }, 500);
@@ -90,7 +84,6 @@ export class AgoraRTMManager {
   }
 
   private setupEventListeners() {
-    // Handle messages
     this.rtmClient.addEventListener('message', (event: any) => {
       console.log('RTM message received:', event);
 
@@ -127,7 +120,6 @@ export class AgoraRTMManager {
       }
     });
 
-    // Handle presence events
     this.rtmClient.addEventListener('presence', (event: any) => {
       console.log('RTM presence event:', event);
 
@@ -146,7 +138,6 @@ export class AgoraRTMManager {
       }
     });
 
-    // Handle status changes
     this.rtmClient.addEventListener('status', (event: any) => {
       console.log('RTM status:', event.state, 'reason:', event.reason);
     });

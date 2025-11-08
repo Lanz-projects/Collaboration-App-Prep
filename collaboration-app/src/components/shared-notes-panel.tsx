@@ -43,10 +43,8 @@ export function SharedNotesPanel({
   const [viewersList, setViewersList] = useState<string[]>([]);
   const [lastEditTime, setLastEditTime] = useState<number>(Date.now());
 
-  // Determine if textarea should be read-only
   const isReadOnly = !(notesState === 'editing' && editingUser === currentUser);
 
-  // Debug logging
   console.log('SharedNotesPanel Debug:', {
     notesState,
     editingUser,
@@ -56,7 +54,6 @@ export function SharedNotesPanel({
     lockedByName
   });
 
-  // Quill toolbar modules
   const modules = {
     toolbar: [
       [{ 'header': [1, 2, 3, false] }],
@@ -76,14 +73,13 @@ export function SharedNotesPanel({
     'link'
   ];
 
-  // Simulate viewers list
   useEffect(() => {
     const otherParticipants = participants.filter(p => p.name !== currentUser);
     const activeViewers = otherParticipants.slice(0, Math.floor(Math.random() * otherParticipants.length) + 1);
     setViewersList(activeViewers.map(p => p.name));
   }, [participants, currentUser]);
 
-  // Sync incoming notes from RTM
+  // Sync incoming note updates from other users
   useEffect(() => {
     const isCurrentUserEditing = editingUser === currentUser;
     if (!isCurrentUserEditing && noteContent !== notes) {
@@ -92,24 +88,21 @@ export function SharedNotesPanel({
     }
   }, [noteContent, editingUser, currentUser, notes]);
 
-  // Sync lock state from RTM (compare by UID, not display name)
+  // Sync editing lock state based on RTM lock ownership
   useEffect(() => {
     if (lockedBy && lockedBy === currentUserId) {
-      // You have the lock - set to editing
       setNotesState('editing');
       setEditingUser(currentUser);
     } else if (lockedBy && lockedBy !== currentUserId) {
-      // Someone else has the lock - set to viewing
       setNotesState('viewing');
       setEditingUser(lockedByName || lockedBy);
     } else if (!lockedBy) {
-      // No one has the lock - set to initial
       setNotesState('initial');
       setEditingUser(null);
     }
   }, [lockedBy, lockedByName, currentUserId, currentUser]);
 
-  // Debounced note updates while editing
+  // Debounce note updates to avoid excessive RTM messages
   useEffect(() => {
     const isCurrentUserEditing = editingUser === currentUser;
     if (isCurrentUserEditing && notes !== noteContent) {
@@ -117,20 +110,20 @@ export function SharedNotesPanel({
         onSendNoteUpdate(notes);
         setLastSaved(new Date());
       }, 2000);
-      
+
       return () => clearTimeout(timer);
     }
   }, [notes, editingUser, currentUser, noteContent, onSendNoteUpdate]);
 
-  // Auto-release lock after 10 seconds of inactivity
+  // Auto-release edit lock after 10 seconds of inactivity
   useEffect(() => {
     const isCurrentUserEditing = editingUser === currentUser;
     if (isCurrentUserEditing) {
       const timer = setTimeout(() => {
         console.log('Auto-releasing lock due to inactivity');
         handleStopEditing();
-      }, 10000); // 10 seconds
-      
+      }, 10000);
+
       return () => clearTimeout(timer);
     }
   }, [lastEditTime, editingUser, currentUser]);
@@ -153,7 +146,7 @@ export function SharedNotesPanel({
 
   const handleNotesChange = (content: string) => {
     setNotes(content);
-    setLastEditTime(Date.now()); // Reset inactivity timer
+    setLastEditTime(Date.now());
   };
 
   const handleExportPDF = () => {
@@ -163,41 +156,34 @@ export function SharedNotesPanel({
       const pageHeight = doc.internal.pageSize.getHeight();
       const margin = 20;
       const maxWidth = pageWidth - 2 * margin;
-      
-      // Add title
+
       doc.setFontSize(16);
       doc.setFont('helvetica', 'bold');
       doc.text('Meeting Notes', margin, margin);
-      
-      // Add date
+
       doc.setFontSize(10);
       doc.setFont('helvetica', 'normal');
       const dateStr = new Date().toLocaleString();
       doc.text(`Date: ${dateStr}`, margin, margin + 7);
-      
-      // Add participants count
+
       doc.text(`Participants: ${participants.length}`, margin, margin + 12);
-      
-      // Add separator line
+
       doc.setLineWidth(0.5);
       doc.line(margin, margin + 17, pageWidth - margin, margin + 17);
-      
-      // Convert HTML to plain text for PDF (strip HTML tags)
+
+      // Convert HTML content to plain text for PDF export
       const tempDiv = document.createElement('div');
       tempDiv.innerHTML = notes || 'No notes available';
       const plainText = tempDiv.textContent || tempDiv.innerText || 'No notes available';
-      
-      // Add notes content
+
       doc.setFontSize(11);
       doc.setFont('helvetica', 'normal');
-      
-      // Split text into lines that fit the page width
+
       const lines = doc.splitTextToSize(plainText, maxWidth);
-      
+
       let yPosition = margin + 25;
       const lineHeight = 7;
-      
-      // Add lines, handling page breaks
+
       for (let i = 0; i < lines.length; i++) {
         if (yPosition + lineHeight > pageHeight - margin) {
           doc.addPage();
@@ -206,8 +192,7 @@ export function SharedNotesPanel({
         doc.text(lines[i], margin, yPosition);
         yPosition += lineHeight;
       }
-      
-      // Save the PDF
+
       const filename = `meeting-notes-${new Date().toISOString().split('T')[0]}.pdf`;
       doc.save(filename);
     } catch (error) {
@@ -218,7 +203,6 @@ export function SharedNotesPanel({
 
   if (!isVisible) return null;
 
-  // Determine what to show in the notes area
   const showEmptyState = notesState === 'initial' && !editingUser && notes.length === 0;
 
   return (
@@ -240,14 +224,11 @@ export function SharedNotesPanel({
           </button>
         </div>
         <div className="flex flex-col flex-1 p-4 overflow-hidden">
-          {/* Collaboration Info */}
           <div className="mb-3 p-2 bg-muted/50 rounded-lg">
             <p className="text-xs text-muted-foreground">
               Collaborative notes - all participants can view and edit
             </p>
           </div>
-
-          {/* Current Viewers */}
           {viewersList.length > 0 && (
             <div className="mb-3 p-2 bg-blue-50 dark:bg-blue-950/30 rounded-lg">
               <div className="flex items-center gap-2 mb-1">
@@ -269,7 +250,6 @@ export function SharedNotesPanel({
             </div>
           )}
 
-          {/* Editor State Indicator */}
           {editingUser && (
             <div className="flex items-center gap-2 mb-3 p-2 bg-muted rounded-lg">
               <Avatar className="w-6 h-6">
@@ -320,7 +300,6 @@ export function SharedNotesPanel({
             )}
           </div>
 
-          {/* Action Buttons */}
           <div className="space-y-3 mt-16">
             {notesState === 'initial' && !editingUser && (
               <Button onClick={handleEditClick} className="w-full" variant="outline">
@@ -341,7 +320,6 @@ export function SharedNotesPanel({
               </div>
             )}
 
-            {/* Export button - show if there are notes */}
             {notes.length > 0 && (
               <Button 
                 onClick={handleExportPDF} 
@@ -354,7 +332,6 @@ export function SharedNotesPanel({
             )}
           </div>
 
-          {/* Status Indicators */}
           <div className="flex items-center gap-2 mt-3 pt-3 border-t border-border">
             <Badge variant="outline" className="text-xs">
               {editingUser ? 'Live editing' : 'Real-time sync'}
@@ -364,7 +341,6 @@ export function SharedNotesPanel({
             </span>
           </div>
 
-          {/* Participants Count */}
           <div className="flex items-center justify-center gap-2 mt-2 text-xs text-muted-foreground">
             <Users className="w-3 h-3" />
             <span>{participants.length} participants have access</span>
