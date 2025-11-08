@@ -262,6 +262,9 @@ function MainRoomContent({
               isVisible={showWhiteboard}
               onClose={() => setShowWhiteboard(false)}
               participants={participants}
+              onExpand={() => setWorkspaceLayout("focusWorkspace")}
+              onMinimize={() => setWorkspaceLayout("split")}
+              isExpanded={workspaceLayout === "focusWorkspace"}
             />
           </ClientSideSuspense>
         </div>

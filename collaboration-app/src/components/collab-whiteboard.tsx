@@ -3,7 +3,7 @@ import { Tldraw } from "@tldraw/tldraw";
 import "@tldraw/tldraw/tldraw.css";
 import { useRoom, useOthers } from "../liveblocks.config";
 import { useSyncDemo } from "@tldraw/sync";
-import { PenTool, Users } from "lucide-react";
+import { PenTool, Users, Maximize2, Minimize2 } from "lucide-react";
 import { Badge } from "./ui/badge";
 import { Avatar, AvatarFallback } from "./ui/avatar";
 
@@ -11,6 +11,9 @@ interface CollaborativeWhiteboardProps {
   isVisible: boolean;
   onClose: () => void;
   participants: Array<{ name: string; isLocal: boolean; uid: string | number }>;
+  onExpand?: () => void;
+  onMinimize?: () => void;
+  isExpanded?: boolean;
 }
 
 // Helper to generate consistent colors for users
@@ -32,6 +35,9 @@ export function CollaborativeWhiteboard({
   isVisible,
   onClose: _onClose,
   participants,
+  onExpand,
+  onMinimize,
+  isExpanded = false,
 }: CollaborativeWhiteboardProps) {
   const room = useRoom();
   const others = useOthers();
@@ -76,6 +82,26 @@ export function CollaborativeWhiteboard({
           <div className="flex items-center gap-2">
             <PenTool className="w-5 h-5" />
             <h3 className="text-lg font-semibold">Collaborative Whiteboard</h3>
+          </div>
+          <div className="flex items-center gap-2">
+            {isExpanded && onMinimize && (
+              <button
+                onClick={onMinimize}
+                className="bg-black/70 text-white p-2 rounded-lg hover:bg-black/90 transition-colors"
+                title="Minimize"
+              >
+                <Minimize2 className="w-5 h-5" />
+              </button>
+            )}
+            {!isExpanded && onExpand && (
+              <button
+                onClick={onExpand}
+                className="bg-black/70 text-white p-2 rounded-lg hover:bg-black/90 transition-colors"
+                title="Expand to focus view"
+              >
+                <Maximize2 className="w-5 h-5" />
+              </button>
+            )}
           </div>
         </div>
 
