@@ -60,9 +60,26 @@ npm run dev
 
 The application will be available at `http://localhost:5173` (or the next available port).
 
-## 📚 Full Documentation
+## 📚 Documentation
 
-For a deeper dive into the project's component structure, and developer guides, please refer to the full documentation in the `/docs` directory.
+*   **[API Keys Setup](./docs/API_KEYS_SETUP.md)** - Required configuration for Liveblocks and Agora API keys
 
-*   **[Developer Guide](./docs/DEVELOPER_GUIDE.md)**
-*   **[API Keys Setup](./docs/API_KEYS_SETUP.md)**
+## 🔧 Build Notes
+
+When running `npm run build`, you may see the following warnings. These are **expected and do not indicate problems**:
+
+### Bundle Size Warning
+```
+(!) Some chunks are larger than 500 kB after minification.
+```
+- **Why it happens:** The app includes large libraries (Agora RTC/RTM SDKs for video/audio, tldraw for whiteboard, React Quill for rich text editing)
+- **Impact:** This is normal for real-time collaboration apps with video conferencing features
+- **Solution not required:** The bundle size is acceptable for this application type. Code-splitting could be implemented for optimization but is not necessary for functionality
+
+### Agora SDK Eval Warning
+```
+Use of eval in "node_modules/agora-rtm-sdk/agora-rtm.js" is strongly discouraged...
+```
+- **Why it happens:** The Agora RTM SDK uses `eval()` internally for its real-time messaging functionality
+- **Impact:** This is part of the official Agora SDK, not your code
+- **Solution not required:** This is safe to ignore as it comes from a trusted third-party library
