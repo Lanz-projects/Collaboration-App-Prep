@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { useAgoraRTC } from "./agora/useAgora";
 import { getUid } from "./agora/agoraHelpers";
+import { logger } from "../utils/logger";
 
 const APP_ID = import.meta.env.VITE_AGORA_APP_ID;
 const LIVEBLOCKS_PUBLIC_KEY = import.meta.env.VITE_LIVEBLOCKS_PUBLIC_KEY;
@@ -106,7 +107,7 @@ function MainRoomContent({
               videoElement.style.height = '100%';
             }
           }, 50);
-          console.log("Playing local track in workspace");
+          logger.log("Playing local track in workspace");
         }
       }
 
@@ -131,7 +132,7 @@ function MainRoomContent({
                   videoElement.style.height = '100%';
                 }
               }, 50);
-              console.log(`Playing user ${user.uid}'s track in workspace`);
+              logger.log(`Playing user ${user.uid}'s track in workspace`);
             }
           }
         }
@@ -529,8 +530,22 @@ function MainRoomContent({
 }
 
 export function MainRoom(props: MainRoomProps) {
+  // Check for required environment variables
+  if (!APP_ID) {
+    logger.error("VITE_AGORA_APP_ID is not set in environment variables");
+    return (
+      <div className="h-screen flex items-center justify-center">
+        <div className="text-center">
+          <p className="text-red-600 font-semibold mb-2">Configuration Error</p>
+          <p className="text-gray-600">Agora App ID is not configured.</p>
+          <p className="text-sm text-gray-500 mt-2">Please add VITE_AGORA_APP_ID to your .env file</p>
+        </div>
+      </div>
+    );
+  }
+
   if (!LIVEBLOCKS_PUBLIC_KEY) {
-    console.error("VITE_LIVEBLOCKS_PUBLIC_KEY is not set in environment variables");
+    logger.error("VITE_LIVEBLOCKS_PUBLIC_KEY is not set in environment variables");
     return (
       <div className="h-screen flex items-center justify-center">
         <div className="text-center">

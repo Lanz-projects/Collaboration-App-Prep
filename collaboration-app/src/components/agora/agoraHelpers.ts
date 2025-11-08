@@ -1,3 +1,5 @@
+import { logger } from "../../utils/logger";
+
 /**
  * Get or generate a unique user ID for the session
  * Stores the UID in sessionStorage to maintain consistency across page refreshes
@@ -36,7 +38,7 @@ export function closeTrack(track: any): void {
       track.stop();
       track.close();
     } catch (error) {
-      console.error("Error closing track:", error);
+      logger.error("Error closing track:", error);
     }
   }
 }

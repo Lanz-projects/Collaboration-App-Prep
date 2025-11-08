@@ -6,6 +6,7 @@ import { Edit3, FileText, Users, Download } from 'lucide-react';
 import jsPDF from 'jspdf';
 import ReactQuill from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
+import { logger } from '../utils/logger';
 
 interface SharedNotesPanelProps {
   isVisible: boolean;
@@ -45,7 +46,7 @@ export function SharedNotesPanel({
 
   const isReadOnly = !(notesState === 'editing' && editingUser === currentUser);
 
-  console.log('SharedNotesPanel Debug:', {
+  logger.log('SharedNotesPanel Debug:', {
     notesState,
     editingUser,
     currentUser,
@@ -115,12 +116,21 @@ export function SharedNotesPanel({
     }
   }, [notes, editingUser, currentUser, noteContent, onSendNoteUpdate]);
 
-  // Auto-release edit lock after 10 seconds of inactivity
+  /**
+   * Auto-release lock mechanism for shared notes
+   *
+   * This prevents a user from accidentally holding the edit lock indefinitely.
+   * If a user is editing but doesn't make any changes for 10 seconds, the lock
+   * is automatically released so others can edit.
+   *
+   * The timer resets every time lastEditTime changes (when user types).
+   * This ensures active editors keep their lock while idle editors lose it.
+   */
   useEffect(() => {
     const isCurrentUserEditing = editingUser === currentUser;
     if (isCurrentUserEditing) {
       const timer = setTimeout(() => {
-        console.log('Auto-releasing lock due to inactivity');
+        logger.log('Auto-releasing lock due to inactivity');
         handleStopEditing();
       }, 10000);
 
@@ -196,7 +206,7 @@ export function SharedNotesPanel({
       const filename = `meeting-notes-${new Date().toISOString().split('T')[0]}.pdf`;
       doc.save(filename);
     } catch (error) {
-      console.error('Error generating PDF:', error);
+      logger.error('Error generating PDF:', error);
       alert('Failed to export PDF. Please try again.');
     }
   };

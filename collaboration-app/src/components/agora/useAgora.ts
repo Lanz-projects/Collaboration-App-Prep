@@ -3,6 +3,7 @@ import AgoraRTC from "agora-rtc-sdk-ng";
 import type { RemoteUser, AgoraConfigWithName, ScreenSharingState } from "./agoraTypes";
 import { playVideoTrack, closeTrack } from "./agoraHelpers";
 import { AgoraRTMManager, type UserMetadata } from "./agoraRTMHelper";
+import { logger } from "../../utils/logger";
 
 export function useAgoraRTC(config: AgoraConfigWithName) {
   const { appId, roomId, uid, displayName } = config;
@@ -40,7 +41,7 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
     async (user: any, mediaType: "audio" | "video") => {
       try {
         await clientRef.current?.subscribe(user, mediaType);
-        console.log("Subscribed to user:", user.uid, mediaType);
+        logger.log("Subscribed to user:", user.uid, mediaType);
 
         setRemoteUsers((prev) => {
           const newMap = new Map(prev);
@@ -64,7 +65,7 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
             // Screen sharing is detected by the pattern: camera unpublish followed by new video publish
             if (hadVideoBefore && !wasScreenSharing && hadVideoButUnpublished) {
               existingUser.isScreenSharing = true;
-              console.log(`✓✓✓ User ${user.uid} STARTED SCREEN SHARING`);
+              logger.log(`✓✓✓ User ${user.uid} STARTED SCREEN SHARING`);
 
               setScreenSharingState({
                 isActive: true,
@@ -72,7 +73,7 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
               });
             } else {
               existingUser.isScreenSharing = false;
-              console.log(`✓ User ${user.uid} published CAMERA VIDEO`);
+              logger.log(`✓ User ${user.uid} published CAMERA VIDEO`);
             }
 
             playVideoTrack(user.videoTrack, `user-${user.uid}`);
@@ -89,7 +90,7 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
           return newMap;
         });
       } catch (error) {
-        console.error("Error subscribing to user:", error);
+        logger.error("Error subscribing to user:", error);
       }
     },
     []
@@ -97,7 +98,7 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
 
   const handleUserUnpublished = useCallback(
     (user: any, mediaType: "audio" | "video") => {
-      console.log("User unpublished:", user.uid, mediaType);
+      logger.log("User unpublished:", user.uid, mediaType);
 
       setRemoteUsers((prev) => {
         const newMap = new Map(prev);
@@ -113,14 +114,14 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
             if (wasScreenSharing) {
               existingUser.isScreenSharing = false;
               previousVideoStateRef.current.delete(user.uid);
-              console.log(`User ${user.uid} stopped screen sharing`);
+              logger.log(`User ${user.uid} stopped screen sharing`);
               
               setScreenSharingState({
                 isActive: false,
                 sharerUid: null,
               });
             } else {
-              console.log(`User ${user.uid} unpublished camera`);
+              logger.log(`User ${user.uid} unpublished camera`);
             }
           }
           if (mediaType === "audio") {
@@ -137,7 +138,7 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
   );
 
   const handleUserJoined = useCallback((user: any) => {
-    console.log("User joined:", user.uid);
+    logger.log("User joined:", user.uid);
     setRemoteUsers((prev) => {
       const newMap = new Map(prev);
       if (!newMap.has(user.uid)) {
@@ -155,7 +156,7 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
   }, []);
 
   const handleUserLeft = useCallback((user: any) => {
-    console.log("User left:", user.uid);
+    logger.log("User left:", user.uid);
     setRemoteUsers((prev) => {
       const newMap = new Map(prev);
       const existingUser = newMap.get(user.uid);
@@ -184,9 +185,9 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
         const audioTrack = await AgoraRTC.createMicrophoneAudioTrack();
         localAudioTrackRef.current = audioTrack;
         tracksToPublish.push(audioTrack);
-        console.log("✓ Created microphone track");
+        logger.log("✓ Created microphone track");
       } catch (error) {
-        console.warn("Could not create microphone track:", error);
+        logger.warn("Could not create microphone track:", error);
       }
 
       try {
@@ -199,20 +200,20 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
         localVideoTrackRef.current = videoTrack;
         tracksToPublish.push(videoTrack);
         playVideoTrack(videoTrack, `user-${uid}`, 0);
-        console.log("✓ Created camera track");
+        logger.log("✓ Created camera track");
       } catch (error) {
-        console.warn("Could not create camera track:", error);
+        logger.warn("Could not create camera track:", error);
         setIsCameraOff(true);
       }
 
       if (tracksToPublish.length > 0) {
         await clientRef.current.publish(tracksToPublish);
-        console.log(`Published ${tracksToPublish.length} local track(s)`);
+        logger.log(`Published ${tracksToPublish.length} local track(s)`);
       } else {
-        console.warn("No tracks available to publish");
+        logger.warn("No tracks available to publish");
       }
     } catch (error) {
-      console.error("Error joining stream:", error);
+      logger.error("Error joining stream:", error);
     }
   }, [uid]);
 
@@ -220,7 +221,7 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
   useEffect(() => {
     // Prevent duplicate initialization in React Strict Mode
     if (isInitializingRef.current || hasInitializedRef.current) {
-      console.log('Skipping duplicate initialization');
+      logger.log('Skipping duplicate initialization');
       return;
     }
 
@@ -228,7 +229,7 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
 
     const initAgora = async () => {
       try {
-        console.log('🚀 Starting Agora initialization...');
+        logger.log('🚀 Starting Agora initialization...');
 
         const client = AgoraRTC.createClient({ mode: "rtc", codec: "vp8" });
         clientRef.current = client;
@@ -238,17 +239,17 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
         client.on("user-unpublished", handleUserUnpublished);
         client.on("user-left", handleUserLeft);
 
-        console.log('Joining RTC channel...');
+        logger.log('Joining RTC channel...');
         await client.join(appId, roomId, null, uid);
         setIsConnected(true);
         hasInitializedRef.current = true;
 
-        console.log("✅ Successfully joined RTC channel:", roomId);
+        logger.log("✅ Successfully joined RTC channel:", roomId);
 
         // Add any users already in the channel to our local state
         const existingUsers = client.remoteUsers;
         if (existingUsers && existingUsers.length > 0) {
-          console.log("Found existing users in channel:", existingUsers.map((u: any) => u.uid));
+          logger.log("Found existing users in channel:", existingUsers.map((u: any) => u.uid));
           setRemoteUsers((prev) => {
             const newMap = new Map(prev);
             existingUsers.forEach((user: any) => {
@@ -269,7 +270,7 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
 
         await joinStream();
 
-        console.log('Initializing RTM...');
+        logger.log('Initializing RTM...');
         const rtmManager = new AgoraRTMManager({
           appId,
           userId: uid.toString(),
@@ -279,30 +280,30 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
 
         const rtmSuccess = await rtmManager.initialize(
           (metadata) => {
-            console.log("RTM metadata updated:", metadata);
+            logger.log("RTM metadata updated:", metadata);
             setUserMetadata(metadata);
           },
           (lock) => {
-            console.log("Note lock changed:", lock);
+            logger.log("Note lock changed:", lock);
             setNoteLock({
               userId: lock.userId,
               displayName: lock.displayName
             });
           },
           (content, userId) => {
-            console.log("Note updated by:", userId);
+            logger.log("Note updated by:", userId);
             setNoteContent(content);
           }
         );
 
         if (rtmSuccess) {
           rtmManagerRef.current = rtmManager;
-          console.log("✅ Successfully initialized RTM");
+          logger.log("✅ Successfully initialized RTM");
         } else {
-          console.warn("⚠️ RTM initialization failed, continuing without it");
+          logger.warn("⚠️ RTM initialization failed, continuing without it");
         }
       } catch (error) {
-        console.error("❌ Error initializing Agora:", error);
+        logger.error("❌ Error initializing Agora:", error);
         setIsConnected(false);
         hasInitializedRef.current = false;
       } finally {
@@ -313,7 +314,7 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
     initAgora();
 
     return () => {
-      console.log('Cleanup effect triggered');
+      logger.log('Cleanup effect triggered');
       if (hasInitializedRef.current) {
         leaveChannel();
         hasInitializedRef.current = false;
@@ -355,9 +356,9 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
 
       setIsConnected(false);
 
-      console.log("Left channel");
+      logger.log("Left channel");
     } catch (error) {
-      console.error("Error leaving channel:", error);
+      logger.error("Error leaving channel:", error);
     }
   }, [isScreenSharing]);
 
@@ -408,10 +409,10 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
         sharerUid: uid,
       });
 
-      console.log("Started screen sharing - displaying in video tile");
+      logger.log("Started screen sharing - displaying in video tile");
       return true;
     } catch (error) {
-      console.error("Error starting screen share:", error);
+      logger.error("Error starting screen share:", error);
       setIsScreenSharing(false);
       return false;
     }
@@ -446,10 +447,10 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
         playVideoTrack(videoTrack, `user-${uid}`);
       }
 
-      console.log("Stopped screen sharing - back to camera");
+      logger.log("Stopped screen sharing - back to camera");
       return true;
     } catch (error) {
-      console.error("Error stopping screen share:", error);
+      logger.error("Error stopping screen share:", error);
       return false;
     }
   }, [isScreenSharing, isCameraOff, uid]);

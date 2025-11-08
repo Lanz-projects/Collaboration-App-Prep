@@ -1,4 +1,5 @@
 import AgoraRTM from 'agora-rtm-sdk';
+import { logger } from '../../utils/logger';
 
 export interface UserMetadata {
   uid: string | number;
@@ -14,6 +15,23 @@ export interface RTMConfig {
   token?: string;
 }
 
+/**
+ * Agora RTM (Real-Time Messaging) Manager
+ *
+ * This class manages real-time messaging between participants in a session.
+ * RTM is used for signaling and coordination, not for media streams.
+ *
+ * Key responsibilities:
+ * - Broadcasting user metadata (display names, screen sharing status)
+ * - Coordinating shared note editing locks (prevents simultaneous editing)
+ * - Syncing note content updates across participants
+ *
+ * Message Types:
+ * - USER_METADATA: Announces user info when joining or status changes
+ * - NOTE_LOCK_ACQUIRED: Signals when a user starts editing notes
+ * - NOTE_LOCK_RELEASED: Signals when a user stops editing notes
+ * - NOTE_UPDATE: Broadcasts note content changes to all participants
+ */
 export class AgoraRTMManager {
   private config: RTMConfig;
   private rtmClient: any;
@@ -48,10 +66,10 @@ export class AgoraRTMManager {
 
       this.setupEventListeners();
 
-      console.log('Attempting RTM login...');
-      console.log('App ID:', this.config.appId);
-      console.log('User ID:', this.config.userId);
-      console.log('Token provided:', !!this.config.token);
+      logger.log('Attempting RTM login...');
+      logger.log('App ID:', this.config.appId);
+      logger.log('User ID:', this.config.userId);
+      logger.log('Token provided:', !!this.config.token);
 
       if (this.config.token) {
         await this.rtmClient.login({ token: this.config.token });
@@ -59,7 +77,7 @@ export class AgoraRTMManager {
         await this.rtmClient.login();
       }
 
-      console.log('✅ RTM login successful');
+      logger.log('✅ RTM login successful');
 
       const subscribeOptions = {
         withMessage: true,
@@ -67,7 +85,7 @@ export class AgoraRTMManager {
       };
 
       await this.rtmClient.subscribe(this.config.channelName, subscribeOptions);
-      console.log('✅ RTM channel subscription successful');
+      logger.log('✅ RTM channel subscription successful');
 
       setTimeout(() => {
         this.publishOwnMetadata();
@@ -75,17 +93,17 @@ export class AgoraRTMManager {
 
       return true;
     } catch (error: any) {
-      console.error('❌ RTM initialization error:', error);
-      console.error('Error code:', error?.code);
-      console.error('Error message:', error?.message);
-      console.error('Error details:', error);
+      logger.error('❌ RTM initialization error:', error);
+      logger.error('Error code:', error?.code);
+      logger.error('Error message:', error?.message);
+      logger.error('Error details:', error);
       return false;
     }
   }
 
   private setupEventListeners() {
     this.rtmClient.addEventListener('message', (event: any) => {
-      console.log('RTM message received:', event);
+      logger.log('RTM message received:', event);
 
       try {
         const metadata = JSON.parse(event.message);
@@ -116,30 +134,30 @@ export class AgoraRTMManager {
           }
         }
       } catch (error) {
-        console.error('Error parsing RTM message:', error);
+        logger.error('Error parsing RTM message:', error);
       }
     });
 
     this.rtmClient.addEventListener('presence', (event: any) => {
-      console.log('RTM presence event:', event);
+      logger.log('RTM presence event:', event);
 
       if (event.eventType === 'SNAPSHOT') {
-        console.log('Snapshot - publishing metadata');
+        logger.log('Snapshot - publishing metadata');
         this.publishOwnMetadata();
       } else if (event.eventType === 'REMOTE_JOIN') {
-        console.log(`User ${event.publisher} joined`);
+        logger.log(`User ${event.publisher} joined`);
         setTimeout(() => {
           this.publishOwnMetadata();
         }, 100);
       } else if (event.eventType === 'REMOTE_LEAVE') {
-        console.log(`User ${event.publisher} left`);
+        logger.log(`User ${event.publisher} left`);
         this.userMetadataMap.delete(event.publisher);
         this.notifyUpdate();
       }
     });
 
     this.rtmClient.addEventListener('status', (event: any) => {
-      console.log('RTM status:', event.state, 'reason:', event.reason);
+      logger.log('RTM status:', event.state, 'reason:', event.reason);
     });
   }
 
@@ -168,9 +186,9 @@ export class AgoraRTMManager {
         message,
         publishOptions
       );
-      console.log('✅ Published metadata:', metadata, result);
+      logger.log('✅ Published metadata:', metadata, result);
     } catch (error) {
-      console.error('❌ Error publishing metadata:', error);
+      logger.error('❌ Error publishing metadata:', error);
     }
   }
 
@@ -199,9 +217,9 @@ export class AgoraRTMManager {
         message,
         publishOptions
       );
-      console.log('Updated screen sharing:', isScreenSharing, result);
+      logger.log('Updated screen sharing:', isScreenSharing, result);
     } catch (error) {
-      console.error('Error updating screen sharing:', error);
+      logger.error('Error updating screen sharing:', error);
     }
   }
 
@@ -244,9 +262,9 @@ export class AgoraRTMManager {
         message,
         publishOptions
       );
-      console.log('Note lock acquired:', result);
+      logger.log('Note lock acquired:', result);
     } catch (error) {
-      console.error('Error acquiring note lock:', error);
+      logger.error('Error acquiring note lock:', error);
     }
   }
 
@@ -269,9 +287,9 @@ export class AgoraRTMManager {
         message,
         publishOptions
       );
-      console.log('Note lock released:', result);
+      logger.log('Note lock released:', result);
     } catch (error) {
-      console.error('Error releasing note lock:', error);
+      logger.error('Error releasing note lock:', error);
     }
   }
 
@@ -295,9 +313,9 @@ export class AgoraRTMManager {
         message,
         publishOptions
       );
-      console.log('Note update sent');
+      logger.log('Note update sent');
     } catch (error) {
-      console.error('Error sending note update:', error);
+      logger.error('Error sending note update:', error);
     }
   }
 
@@ -306,10 +324,10 @@ export class AgoraRTMManager {
       if (this.rtmClient) {
         await this.rtmClient.unsubscribe(this.config.channelName);
         await this.rtmClient.logout();
-        console.log('RTM cleanup successful');
+        logger.log('RTM cleanup successful');
       }
     } catch (error) {
-      console.error('RTM cleanup error:', error);
+      logger.error('RTM cleanup error:', error);
     }
   }
 }

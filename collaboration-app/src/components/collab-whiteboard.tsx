@@ -30,7 +30,7 @@ function stringToColor(str: string): string {
 
 export function CollaborativeWhiteboard({
   isVisible,
-  onClose,
+  onClose: _onClose,
   participants,
 }: CollaborativeWhiteboardProps) {
   const room = useRoom();
@@ -40,7 +40,16 @@ export function CollaborativeWhiteboard({
   // Create a unique room ID for this tldraw session
   const roomId = useMemo(() => room.id, [room.id]);
 
-  // Use tldraw's sync demo - this provides a simple but functional sync
+  /**
+   * Collaborative whiteboard synchronization
+   *
+   * Uses tldraw's useSyncDemo hook which provides real-time collaboration.
+   * This syncs all drawing operations (shapes, strokes, text) across participants
+   * using Liveblocks as the backend for state synchronization.
+   *
+   * All participants connected to the same roomId will see the same canvas
+   * and changes are broadcast in real-time with conflict resolution.
+   */
   const store = useSyncDemo({
     roomId: roomId,
   });
