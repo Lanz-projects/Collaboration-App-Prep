@@ -164,10 +164,15 @@ function MainRoomContent({
         setWorkspaceLayout("split");
       }
     } else {
-      await startScreenShare();
-      setShowWhiteboard(false);
-      setExpandedUserId(uid);
-      setWorkspaceLayout("focusWorkspace");
+      // Don't change layout yet - wait for screen share to actually start
+      const success = await startScreenShare();
+      
+      // Only expand if screen share actually started
+      if (success) {
+        setShowWhiteboard(false);
+        setExpandedUserId(uid);
+        setWorkspaceLayout("focusWorkspace");
+      }
     }
   };
 

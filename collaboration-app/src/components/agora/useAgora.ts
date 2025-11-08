@@ -388,7 +388,7 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
   }, [isCameraOff]);
 
   const startScreenShare = useCallback(async () => {
-    if (!clientRef.current || isScreenSharing) return;
+    if (!clientRef.current || isScreenSharing) return false;
 
     try {
       const screenTrack = await AgoraRTC.createScreenVideoTrack(
@@ -425,14 +425,16 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
       });
 
       console.log("Started screen sharing - displaying in video tile");
+      return true;
     } catch (error) {
       console.error("Error starting screen share:", error);
       setIsScreenSharing(false);
+      return false;
     }
   }, [isScreenSharing, isCameraOff, uid]);
 
   const stopScreenShare = useCallback(async () => {
-    if (!clientRef.current || !isScreenSharing) return;
+    if (!clientRef.current || !isScreenSharing) return false;
 
     try {
       if (localScreenTrackRef.current) {
@@ -461,8 +463,10 @@ export function useAgoraRTC(config: AgoraConfigWithName) {
       }
 
       console.log("Stopped screen sharing - back to camera");
+      return true;
     } catch (error) {
       console.error("Error stopping screen share:", error);
+      return false;
     }
   }, [isScreenSharing, isCameraOff, uid]);
 
