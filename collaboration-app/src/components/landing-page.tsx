@@ -9,61 +9,217 @@ interface LandingPageProps {
   onJoinRoom: (
     roomId: string,
     roomCode: string,
-    displayName: string,
-    password?: string
+    displayName: string
   ) => void;
   onCreateRoom: (
     roomId: string,
     roomCode: string,
-    displayName: string,
-    password?: string
+    displayName: string
   ) => void;
 }
 
+// Agora channel names exclude: . * / \ and non-printable ASCII characters
+const ALLOWED_CHARS =
+  'abcdefghijklmnopqrstuvwxyz' +
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZ' +
+  '0123456789' +
+  '!#$%&()+,-:;<=>?@[]^_{|}~` ' +
+  '';
+
+const generateRoomCode = (): string => {
+  const length = Math.floor(Math.random() * 5) + 4;
+  let code = '';
+
+  for (let i = 0; i < length; i++) {
+    const randomIndex = Math.floor(Math.random() * ALLOWED_CHARS.length);
+    code += ALLOWED_CHARS[randomIndex];
+  }
+
+  if (code.startsWith('_')) {
+    code = ALLOWED_CHARS[Math.floor(Math.random() * 62)] + code.slice(1);
+  }
+
+  return code;
+};
+
+const validateRoomCode = (code: string): { isValid: boolean; error?: string } => {
+  if (!code || code.length === 0) {
+    return { isValid: false, error: 'Room code cannot be empty' };
+  }
+
+  if (code.length < 4 || code.length > 8) {
+    return { isValid: false, error: 'Room code must be 4-8 characters' };
+  }
+
+  if (code.startsWith('_')) {
+    return { isValid: false, error: 'Room code cannot start with underscore' };
+  }
+
+  for (let char of code) {
+    if (!ALLOWED_CHARS.includes(char)) {
+      return { isValid: false, error: `Character '${char}' is not allowed` };
+    }
+  }
+
+  return { isValid: true };
+};
+
+const validateRoomId = (id: string): { isValid: boolean; error?: string } => {
+  if (!id || id.length === 0) {
+    return { isValid: false, error: 'Room ID cannot be empty' };
+  }
+
+  if (id.length > 25) {
+    return { isValid: false, error: 'Room ID must be 25 characters or less' };
+  }
+
+  if (id.startsWith('_')) {
+    return { isValid: false, error: 'Room ID cannot start with underscore' };
+  }
+
+  for (let char of id) {
+    if (!ALLOWED_CHARS.includes(char)) {
+      return { isValid: false, error: `Character '${char}' is not allowed` };
+    }
+  }
+
+  return { isValid: true };
+};
+
 export function LandingPage({ onJoinRoom, onCreateRoom }: LandingPageProps) {
-  // Join Room state
   const [joinRoomId, setJoinRoomId] = useState("");
   const [joinRoomCode, setJoinRoomCode] = useState("");
-  const [joinPassword, setJoinPassword] = useState("");
   const [joinDisplayName, setJoinDisplayName] = useState("");
+  const [joinCodeError, setJoinCodeError] = useState("");
+  const [joinRoomIdError, setJoinRoomIdError] = useState("");
 
-  // Create Room state
   const [createRoomId, setCreateRoomId] = useState("");
   const [generatedRoomCode, setGeneratedRoomCode] = useState("");
-  const [createPassword, setCreatePassword] = useState("");
   const [createDisplayName, setCreateDisplayName] = useState("");
+  const [createCodeError, setCreateCodeError] = useState("");
+  const [createRoomIdError, setCreateRoomIdError] = useState("");
 
-  // Generate random 4-digit code for create room
   useEffect(() => {
-    setGeneratedRoomCode(Math.floor(1000 + Math.random() * 9000).toString());
+    setGeneratedRoomCode(generateRoomCode());
+
+    const savedDisplayName = sessionStorage.getItem('display_name');
+    if (savedDisplayName) {
+      setJoinDisplayName(savedDisplayName);
+      setCreateDisplayName(savedDisplayName);
+    }
   }, []);
+
+  const handleJoinRoomIdChange = (value: string) => {
+    setJoinRoomId(value);
+
+    if (value.length > 0) {
+      const validation = validateRoomId(value);
+      if (!validation.isValid) {
+        setJoinRoomIdError(validation.error || '');
+      } else {
+        setJoinRoomIdError('');
+      }
+    } else {
+      setJoinRoomIdError('');
+    }
+  };
+
+  const handleJoinRoomCodeChange = (value: string) => {
+    setJoinRoomCode(value);
+
+    if (value.length > 0) {
+      const validation = validateRoomCode(value);
+      if (!validation.isValid) {
+        setJoinCodeError(validation.error || '');
+      } else {
+        setJoinCodeError('');
+      }
+    } else {
+      setJoinCodeError('');
+    }
+  };
+
+  const handleCreateRoomIdChange = (value: string) => {
+    setCreateRoomId(value);
+
+    if (value.length > 0) {
+      const validation = validateRoomId(value);
+      if (!validation.isValid) {
+        setCreateRoomIdError(validation.error || '');
+      } else {
+        setCreateRoomIdError('');
+      }
+    } else {
+      setCreateRoomIdError('');
+    }
+  };
+
+  const handleCreateRoomCodeChange = (value: string) => {
+    setGeneratedRoomCode(value);
+
+    if (value.length > 0) {
+      const validation = validateRoomCode(value);
+      if (!validation.isValid) {
+        setCreateCodeError(validation.error || '');
+      } else {
+        setCreateCodeError('');
+      }
+    } else {
+      setCreateCodeError('');
+    }
+  };
 
   const handleJoinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+
     if (joinRoomId.trim() && joinRoomCode.trim() && joinDisplayName.trim()) {
+      const idValidation = validateRoomId(joinRoomId.trim());
+      if (!idValidation.isValid) {
+        setJoinRoomIdError(idValidation.error || 'Invalid room ID');
+        return;
+      }
+
+      const codeValidation = validateRoomCode(joinRoomCode.trim());
+      if (!codeValidation.isValid) {
+        setJoinCodeError(codeValidation.error || 'Invalid room code');
+        return;
+      }
+
       onJoinRoom(
         joinRoomId.trim(),
         joinRoomCode.trim(),
-        joinDisplayName.trim(),
-        joinPassword.trim() || undefined
+        joinDisplayName.trim()
       );
     }
   };
 
   const handleCreateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (createRoomId.trim() && createDisplayName.trim()) {
+
+    if (createRoomId.trim() && generatedRoomCode.trim() && createDisplayName.trim()) {
+      const idValidation = validateRoomId(createRoomId.trim());
+      if (!idValidation.isValid) {
+        setCreateRoomIdError(idValidation.error || 'Invalid room ID');
+        return;
+      }
+
+      const codeValidation = validateRoomCode(generatedRoomCode.trim());
+      if (!codeValidation.isValid) {
+        setCreateCodeError(codeValidation.error || 'Invalid room code');
+        return;
+      }
+
       onCreateRoom(
         createRoomId.trim(),
-        generatedRoomCode,
-        createDisplayName.trim(),
-        createPassword.trim() || undefined
+        generatedRoomCode.trim(),
+        createDisplayName.trim()
       );
     }
   };
 
   const regenerateCode = () => {
-    setGeneratedRoomCode(Math.floor(1000 + Math.random() * 9000).toString());
+    setGeneratedRoomCode(generateRoomCode());
+    setCreateCodeError('');
   };
 
   return (
@@ -104,12 +260,16 @@ export function LandingPage({ onJoinRoom, onCreateRoom }: LandingPageProps) {
                         type="text"
                         placeholder="Enter room name"
                         value={joinRoomId}
-                        onChange={(e) => setJoinRoomId(e.target.value)}
+                        onChange={(e) => handleJoinRoomIdChange(e.target.value)}
+                        maxLength={25}
                         required
                         className="h-11 border-gray-300 focus:border-indigo-500 focus:ring-indigo-500"
                       />
+                      {joinRoomIdError && (
+                        <p className="text-xs text-red-600 mt-1">{joinRoomIdError}</p>
+                      )}
                     </div>
-                    <div className="w-28 space-y-3">
+                    <div className="w-32 space-y-3">
                       <Label
                         htmlFor="joinRoomCode"
                         className="text-sm font-medium text-gray-700"
@@ -119,37 +279,17 @@ export function LandingPage({ onJoinRoom, onCreateRoom }: LandingPageProps) {
                       <Input
                         id="joinRoomCode"
                         type="text"
-                        placeholder="0000"
-                        maxLength={4}
+                        placeholder="Code"
+                        maxLength={8}
                         value={joinRoomCode}
-                        onChange={(e) =>
-                          setJoinRoomCode(
-                            e.target.value.replace(/\D/g, "").slice(0, 4)
-                          )
-                        }
+                        onChange={(e) => handleJoinRoomCodeChange(e.target.value)}
                         required
                         className="h-11 border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 text-center font-mono"
                       />
+                      {joinCodeError && (
+                        <p className="text-xs text-red-600 mt-1">{joinCodeError}</p>
+                      )}
                     </div>
-                  </div>
-                  <div className="space-y-3">
-                    <Label
-                      htmlFor="joinPassword"
-                      className="text-sm font-medium text-gray-700"
-                    >
-                      Password{" "}
-                      <span className="text-gray-500 font-normal">
-                        (Optional)
-                      </span>
-                    </Label>
-                    <Input
-                      id="joinPassword"
-                      type="password"
-                      placeholder="Optional password"
-                      value={joinPassword}
-                      onChange={(e) => setJoinPassword(e.target.value)}
-                      className="h-11 border-gray-300 focus:border-indigo-500 focus:ring-indigo-500"
-                    />
                   </div>
                   <div className="space-y-3">
                     <Label
@@ -193,21 +333,27 @@ export function LandingPage({ onJoinRoom, onCreateRoom }: LandingPageProps) {
                         type="text"
                         placeholder="Name your room"
                         value={createRoomId}
-                        onChange={(e) => setCreateRoomId(e.target.value)}
+                        onChange={(e) => handleCreateRoomIdChange(e.target.value)}
+                        maxLength={25}
                         required
                         className="h-11 border-gray-300 focus:border-indigo-500 focus:ring-indigo-500"
                       />
+                      {createRoomIdError && (
+                        <p className="text-xs text-red-600 mt-1">{createRoomIdError}</p>
+                      )}
                     </div>
                     <div className="w-36 space-y-3">
                       <Label className="text-sm font-medium text-gray-700">
-                        Generated Room Code
+                        Room Code
                       </Label>
                       <div className="flex gap-2">
                         <Input
                           type="text"
                           value={generatedRoomCode}
-                          readOnly
-                          className="h-11 bg-gray-50 text-gray-600 cursor-not-allowed border-gray-200 text-center font-mono font-semibold"
+                          onChange={(e) => handleCreateRoomCodeChange(e.target.value)}
+                          maxLength={8}
+                          placeholder="Code"
+                          className="h-11 border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 text-center font-mono"
                         />
                         <Button
                           type="button"
@@ -215,30 +361,15 @@ export function LandingPage({ onJoinRoom, onCreateRoom }: LandingPageProps) {
                           size="sm"
                           onClick={regenerateCode}
                           className="h-11 px-3 border-gray-300 hover:bg-gray-50"
+                          title="Generate random code"
                         >
                           ↻
                         </Button>
                       </div>
+                      {createCodeError && (
+                        <p className="text-xs text-red-600 mt-1">{createCodeError}</p>
+                      )}
                     </div>
-                  </div>
-                  <div className="space-y-3">
-                    <Label
-                      htmlFor="createPassword"
-                      className="text-sm font-medium text-gray-700"
-                    >
-                      Password{" "}
-                      <span className="text-gray-500 font-normal">
-                        (Optional)
-                      </span>
-                    </Label>
-                    <Input
-                      id="createPassword"
-                      type="password"
-                      placeholder="Set optional password"
-                      value={createPassword}
-                      onChange={(e) => setCreatePassword(e.target.value)}
-                      className="h-11 border-gray-300 focus:border-indigo-500 focus:ring-indigo-500"
-                    />
                   </div>
                   <div className="space-y-3">
                     <Label

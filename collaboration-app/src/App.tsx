@@ -6,21 +6,45 @@ type AppState = 'landing' | 'room';
 
 export default function App() {
   const [currentState, setCurrentState] = useState<AppState>('landing');
-  const [roomData, setRoomData] = useState({ 
-    roomId: '', 
-    roomCode: '', 
-    displayName: '', 
+  const [roomData, setRoomData] = useState({
+    roomId: '',
+    roomCode: '',
+    displayName: '',
     password: '',
-    isCreator: false 
+    isCreator: false
   });
 
   const handleJoinRoom = (roomId: string, roomCode: string, displayName: string, password?: string) => {
-    setRoomData({ roomId, roomCode, displayName, password: password || '', isCreator: false });
+    // Store display name in sessionStorage for persistence
+    sessionStorage.setItem('display_name', displayName);
+    
+    // Combine roomId and roomCode to create the full Agora channel ID
+    const fullChannelId = `${roomId}#${roomCode}`;
+    
+    setRoomData({ 
+      roomId: fullChannelId,  // Full channel ID for Agora
+      roomCode,               // Keep code for display
+      displayName, 
+      password: password || '', 
+      isCreator: false 
+    });
     setCurrentState('room');
   };
 
   const handleCreateRoom = (roomId: string, roomCode: string, displayName: string, password?: string) => {
-    setRoomData({ roomId, roomCode, displayName, password: password || '', isCreator: true });
+    // Store display name in sessionStorage for persistence
+    sessionStorage.setItem('display_name', displayName);
+    
+    // Combine roomId and roomCode to create the full Agora channel ID
+    const fullChannelId = `${roomId}#${roomCode}`;
+    
+    setRoomData({ 
+      roomId: fullChannelId,  // Full channel ID for Agora
+      roomCode,               // Keep code for display
+      displayName, 
+      password: password || '', 
+      isCreator: true 
+    });
     setCurrentState('room');
   };
 
@@ -35,8 +59,8 @@ export default function App() {
         <LandingPage onJoinRoom={handleJoinRoom} onCreateRoom={handleCreateRoom} />
       ) : (
         <MainRoom
-          roomId={roomData.roomId}
-          roomCode={roomData.roomCode}
+          roomId={roomData.roomId}      // Full channel ID (e.g., "Hello#1697")
+          roomCode={roomData.roomCode}  // Just the code for display (e.g., "1697")
           displayName={roomData.displayName}
           isCreator={roomData.isCreator}
           onLeaveRoom={handleLeaveRoom}
